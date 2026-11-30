@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, useId } from 'vue'
+import { computed, onMounted, useId, useTemplateRef } from 'vue'
 
 import BaseButton from '@/components/common/BaseButton.vue'
 import RangeSwitcher from '@/components/overview/RangeSwitcher.vue'
@@ -7,6 +7,7 @@ import { panelSpans } from '@/components/overview/panelSpans'
 import SeverityMixBar from '@/components/overview/SeverityMixBar.vue'
 import StatPanel from '@/components/overview/StatPanel.vue'
 import { buildStatPanels, type StatPanelModel } from '@/components/overview/statPanels'
+import { useSelectedInView } from '@/composables/useSelectedInView'
 import { useFindingsStore } from '@/stores/findingsStore'
 import { useLabelsStore } from '@/stores/labelsStore'
 import { useStatsStore } from '@/stores/statsStore'
@@ -25,6 +26,9 @@ const stats = useStatsStore()
 const findings = useFindingsStore()
 const labels = useLabelsStore()
 const titleId = useId()
+const rangeRow = useTemplateRef<HTMLElement>('rangeRow')
+
+useSelectedInView(rangeRow, () => stats.range)
 
 const panels = computed(() =>
   stats.data
@@ -64,7 +68,9 @@ onMounted(() => {
     <header class="header">
       <h2 :id="titleId" class="title">Overview</h2>
       <div class="tools">
-        <RangeSwitcher :range="stats.range" @select="stats.setRange" />
+        <div ref="rangeRow" class="scroll-row ranges">
+          <RangeSwitcher :range="stats.range" @select="stats.setRange" />
+        </div>
         <slot name="actions" />
       </div>
     </header>
@@ -110,7 +116,7 @@ onMounted(() => {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: var(--space-2);
+  gap: var(--space-1);
   padding-left: var(--space-2);
 }
 
@@ -118,9 +124,15 @@ onMounted(() => {
   display: flex;
   align-items: center;
   gap: var(--space-2);
+  min-width: 0;
+}
+
+.ranges > * {
+  flex: none;
 }
 
 .title {
+  flex: none;
   color: var(--color-text-subtle);
   font-size: var(--font-size-xs);
   font-weight: var(--font-weight-medium);
@@ -152,5 +164,7 @@ onMounted(() => {
   padding: 0 var(--space-2);
 }
 </style>
+
+<style scoped src="@/components/layout/scrollRow.css"></style>
 
 <style scoped src="@/components/overview/overviewVariants.css"></style>

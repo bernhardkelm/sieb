@@ -3,7 +3,7 @@ import BaseButton from '@/components/common/BaseButton.vue'
 import RelativeTime from '@/components/common/RelativeTime.vue'
 import SectionHeading from '@/components/common/SectionHeading.vue'
 import FieldErrors from '@/components/decision/FieldErrors.vue'
-import { settingsChangeText } from '@/format/checkSettingsText'
+import { settingsChangeActor, settingsChangeText } from '@/format/checkSettingsText'
 import { useCheckSettingsStore } from '@/stores/checkSettingsStore'
 
 const store = useCheckSettingsStore()
@@ -15,7 +15,9 @@ const store = useCheckSettingsStore()
     <ol v-if="store.changes.length > 0" class="changes">
       <li v-for="change in store.changes" :key="change.id" class="change">
         <span class="text">{{ settingsChangeText(change) }}</span>
-        <span class="meta">{{ change.by }}, <RelativeTime :value="change.at" /></span>
+        <span class="meta"
+          >{{ settingsChangeActor(change) }}, <RelativeTime :value="change.at"
+        /></span>
       </li>
     </ol>
     <p v-else-if="store.changesError === null" class="hint">Nobody changed these settings yet.</p>

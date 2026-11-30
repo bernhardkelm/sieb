@@ -12,6 +12,7 @@ import {
   START,
   type CheckFixture,
 } from '#server/checks/__tests__/checkFixtures.ts'
+import { leaveModelsOpen } from '#server/checks/__tests__/leaveModelsOpen.ts'
 import { readUsage } from '#server/checks/readUsage.ts'
 import { recordResult } from '#server/checks/recordResult.ts'
 import { cancelForUser, queueForUser, resumeForUser } from '#server/checks/userCommands.ts'
@@ -167,6 +168,7 @@ describe('readUsage splits', () => {
     const fixture = checkFixture()
     const { context, findings } = fixture
 
+    leaveModelsOpen(context)
     queueForUser(context, 'alice', [findings.nginx, findings.redis])
     runNext(fixture, LIMITED)
     resumeForUser(context, 'alice')
@@ -196,6 +198,7 @@ describe('readUsage splits', () => {
   it('calls settings not recorded when the worker never confirmed an open value', () => {
     const fixture = checkFixture()
 
+    leaveModelsOpen(fixture.context)
     queueForUser(fixture.context, 'alice', [fixture.findings.nginx])
     runNext(fixture, result({ settings: null, usage: null }))
     expect(usageOf(fixture).splits.last7Days).toMatchObject({
@@ -208,6 +211,7 @@ describe('readUsage splits', () => {
     const fixture = checkFixture()
     const { context, db, findings } = fixture
 
+    leaveModelsOpen(context)
     queueForUser(context, 'alice', [findings.nginx])
     const id = claimForWorker(context)?.checkId ?? 0
     const proposal = insertTokenProposal(db, {

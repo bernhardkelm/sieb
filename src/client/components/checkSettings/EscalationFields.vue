@@ -19,7 +19,7 @@ const EFFORT_OPTIONS = CLAUDE_EFFORTS.map((value) => ({ value, label: value }))
     <legend class="label">Escalation</legend>
     <label class="switch">
       <input v-model="escalation.enabled" type="checkbox" />
-      <span>Check once more with a stronger model when the result is unsure</span>
+      <span>Check once more with a stronger model or more effort when the result is unsure</span>
     </label>
     <FieldErrors :messages="errorsOf('escalation.enabled')" />
     <div class="pair">
@@ -38,9 +38,10 @@ const EFFORT_OPTIONS = CLAUDE_EFFORTS.map((value) => ({ value, label: value }))
       />
     </div>
     <p class="hint">
-      Applies to a check that ran on a model other than Opus set above, and filed an inconclusive
-      proposal or one of low confidence. Its second proposal replaces the first one while nobody
-      decided. Nothing is escalated while every check runs on Opus or on the worker's own model.
+      Applies to a check that filed an inconclusive proposal or one of low confidence, and that ran
+      on a model other than Opus set above, or on Opus with a lower effort set above while the
+      escalation model is Opus too. Its second proposal replaces the first one while nobody decided.
+      What the worker chose is never escalated.
     </p>
   </fieldset>
 </template>

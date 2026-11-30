@@ -12,7 +12,7 @@ const check = useProposalRecheckNote(() => props.proposalId)
 
 <template>
   <CalloutBox v-if="check" as="p" class="recheck-note" role="status">
-    Being re-checked with a stronger model (<CheckRef :check-id="check.id" />, {{ check.state }}).
-    Its proposal replaces this one unless you decide before.
+    Being re-checked with a stronger model or more effort (<CheckRef :check-id="check.id" />,
+    {{ check.state }}). Its proposal replaces this one unless you decide before.
   </CalloutBox>
 </template>

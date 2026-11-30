@@ -47,7 +47,7 @@ onBeforeUnmount(() => {
   gap: var(--space-4);
   height: 100vh;
   height: 100dvh;
-  overflow-y: auto;
+  overflow: hidden auto;
   padding: var(--space-3) var(--space-2);
   border-right: var(--border-width) solid var(--color-border);
   background: var(--color-sidebar);

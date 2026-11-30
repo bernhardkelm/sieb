@@ -6,7 +6,7 @@ import {
   type ModelTier,
 } from '#core/checkSettings.ts'
 
-/** Fields of a model settings save that differ from the stored initial ones */
+/** Fields of a model settings save to set */
 export interface ModelInputFields {
   version?: number
   choices?: Partial<Record<ModelTier, Partial<ModelChoice>>>
@@ -24,12 +24,27 @@ export const buildModelChoices = (choices: ModelInputFields['choices'] = {}): Mo
   ) as ModelChoices
 
 /**
- * Builds a model settings save, the initial settings by default.
+ * Builds a model settings save based on the initial version, with every choice left open by default.
  * @param {ModelInputFields} fields - Fields to set
  * @returns {ModelSettingsInput} - Save
  */
 export const buildModelInput = (fields: ModelInputFields = {}): ModelSettingsInput => ({
-  version: fields.version ?? 0,
+  version: fields.version ?? 1,
   choices: buildModelChoices(fields.choices),
   escalation: { enabled: true, model: 'opus', effort: 'high', ...fields.escalation },
 })
+
+/**
+ * Builds the model settings of an install nobody saved them in, as a save.
+ * @param {ModelInputFields['choices']} choices - Tiers to set instead
+ * @returns {ModelSettingsInput} - Save
+ */
+export const buildInitialModels = (choices: ModelInputFields['choices'] = {}): ModelSettingsInput =>
+  buildModelInput({
+    choices: {
+      default: { model: 'opus', effort: 'high' },
+      kev: { effort: 'xhigh' },
+      rest: { effort: 'medium' },
+      ...choices,
+    },
+  })

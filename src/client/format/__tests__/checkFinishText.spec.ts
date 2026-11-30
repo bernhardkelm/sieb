@@ -36,7 +36,7 @@ describe('checkFinishNotice', () => {
     })
 
     expect(checkFinishNotice({ ...check, proposalId: 13 })).toMatchObject({
-      description: 'Proposal #13, re-checked with a stronger model',
+      description: 'Proposal #13, re-checked with a stronger model or more effort',
       proposalId: 13,
     })
     expect(checkFinishNotice(check)).toMatchObject({

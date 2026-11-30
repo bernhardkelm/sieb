@@ -75,10 +75,10 @@ describe('migration 23', () => {
   it('leaves the worker in charge and older checks without settings', () => {
     const db = openVersion22()
 
-    runMigrations(db)
+    runMigrations(db, MIGRATIONS.slice(0, 26))
 
     expect(readCheckSettings(db)).toEqual({
-      models: buildModelInput(),
+      models: buildModelInput({ version: 0 }),
       webHosts: { version: 0, source: 'worker', disabled: [], own: [] },
     })
     expect(
@@ -92,7 +92,7 @@ describe('migration 23', () => {
   it('refuses changes to the log, a second settings row and malformed columns', () => {
     const db = openVersion22()
 
-    runMigrations(db)
+    runMigrations(db, MIGRATIONS.slice(0, 26))
     db.exec(
       `INSERT INTO check_settings_changes (changed_at, changed_by, kind) VALUES ('t', 'a', 'model')`,
     )

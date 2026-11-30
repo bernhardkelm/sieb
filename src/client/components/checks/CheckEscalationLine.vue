@@ -28,7 +28,8 @@ defineProps<{
   </PanelLine>
   <PanelLine v-else-if="check.escalatedTo !== null" label="Escalation" class="check-escalation">
     <span>
-      Unsure, escalated to <CheckRef :check-id="check.escalatedTo" /> with a stronger model
+      Unsure, escalated to <CheckRef :check-id="check.escalatedTo" /> with a stronger model or more
+      effort
     </span>
   </PanelLine>
 </template>

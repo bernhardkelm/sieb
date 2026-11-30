@@ -129,7 +129,7 @@ describe('a decision before the escalated check is claimed', () => {
           context,
           'bob',
           buildModelInput({
-            version: 1,
+            version: 2,
             choices: { default: { model: 'sonnet', effort: 'medium' } },
             escalation: { enabled: false },
           }),

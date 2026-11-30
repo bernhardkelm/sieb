@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest'
 
-import { buildModelInput } from '#core/__tests__/modelInput.ts'
+import { buildInitialModels, buildModelInput } from '#core/__tests__/modelInput.ts'
 import type { CheckSettings, CheckSettingsChangesResponse } from '#core/checkSettings.ts'
 import { DEFAULT_WEB_HOSTS } from '#core/webHosts/defaultWebHosts.ts'
 import { checkFixture, PUBLIC_URL } from '#server/checks/__tests__/checkFixtures.ts'
@@ -17,7 +17,7 @@ const ALICE = { 'X-authentik-username': 'alice' }
 const BOB = { 'X-authentik-username': 'bob' }
 const SECRET = 'worker-secret-0123456789abcdefghijklmnop'
 const URL = '/api/check-settings'
-const MODELS = buildModelInput({ choices: { default: { model: 'opus', effort: 'high' } } })
+const MODELS = buildInitialModels({ default: { model: 'sonnet', effort: 'max' } })
 const HOSTS = { version: 0, source: 'sieb', disabled: ['quay.io'], own: ['docs.vendor.org'] }
 
 /**
@@ -47,15 +47,19 @@ describe('check settings routes', () => {
 
     expect(initial).toMatchObject({
       status: 200,
-      body: { models: { version: 0 }, webHosts: { source: 'worker' }, privateAccess: false },
+      body: {
+        models: buildInitialModels(),
+        webHosts: { source: 'worker' },
+        privateAccess: false,
+      },
     })
 
     const models = await requestJson<CheckSettings>(app, `${URL}/models`, 'PUT', MODELS, ALICE)
     const hosts = await requestJson<CheckSettings>(app, `${URL}/web-hosts`, 'PUT', HOSTS, BOB)
 
-    expect(models.body.models).toEqual({ ...MODELS, version: 1 })
+    expect(models.body.models).toEqual({ ...MODELS, version: 2 })
     expect(hosts.body).toMatchObject({
-      models: { version: 1 },
+      models: { version: 2 },
       webHosts: { version: 1, own: [{ host: 'docs.vendor.org', addedBy: 'bob' }] },
     })
 
@@ -73,9 +77,13 @@ describe('check settings routes', () => {
       'bob hosts_source',
       'alice effort',
       'alice model',
+      'sieb effort',
+      'sieb effort',
+      'sieb effort',
+      'sieb model',
     ])
     expect(logs).toEqual([
-      '[sieb] auto-check settings changed: by="alice" model=opus effort=high',
+      '[sieb] auto-check settings changed: by="alice" model=sonnet effort=max',
       '[sieb] auto-check settings changed: by="bob" hosts_source=sieb host_added=docs.vendor.org host_disabled=quay.io',
     ])
   })
@@ -83,19 +91,49 @@ describe('check settings routes', () => {
   it('store tiers and the escalation, and log who changed which tier', async () => {
     const { app, logs } = setup()
     const input = buildModelInput({
-      choices: { default: { model: 'opus' }, rest: { model: 'sonnet' } },
+      choices: { ...buildInitialModels().choices, rest: { model: 'sonnet', effort: 'medium' } },
       escalation: { enabled: false },
     })
     const saved = await requestJson<CheckSettings>(app, `${URL}/models`, 'PUT', input, ALICE)
 
-    expect(saved.body.models).toEqual({ ...input, version: 1 })
+    expect(saved.body.models).toEqual({ ...input, version: 2 })
 
-    const back = buildModelInput({ version: 1, choices: { default: { model: 'opus' } } })
+    const back = { ...buildInitialModels(), version: 2 }
 
     await requestJson(app, `${URL}/models`, 'PUT', back, BOB)
     expect(logs).toEqual([
-      '[sieb] auto-check settings changed: by="alice" model=opus model[rest]=sonnet escalation=off',
+      '[sieb] auto-check settings changed: by="alice" model[rest]=sonnet escalation=off',
       '[sieb] auto-check settings changed: by="bob" model[rest]=inherits escalation=on',
+    ])
+  })
+
+  it('refuse a save from a page opened before the initial default was stored', async () => {
+    const { app } = setup()
+    const stale = buildModelInput({ version: 0, choices: { default: { model: 'haiku' } } })
+
+    expect(await requestJson(app, `${URL}/models`, 'PUT', stale, ALICE)).toEqual({
+      status: 409,
+      body: { error: 'settings_changed' },
+    })
+    expect(
+      (await requestJson<CheckSettings>(app, URL, 'GET', undefined, ALICE)).body.models.choices
+        .default,
+    ).toEqual({ model: 'opus', effort: 'high' })
+  })
+
+  it('clear everything, the worker decides from then on', async () => {
+    const { app, logs } = setup()
+    const cleared = await requestJson<CheckSettings>(
+      app,
+      `${URL}/models`,
+      'PUT',
+      buildModelInput(),
+      ALICE,
+    )
+
+    expect(cleared.body.models).toEqual(buildModelInput({ version: 2 }))
+    expect(logs).toEqual([
+      '[sieb] auto-check settings changed: by="alice" model=worker effort=worker effort[kev]=inherits effort[rest]=inherits',
     ])
   })
 
@@ -110,11 +148,11 @@ describe('check settings routes', () => {
       status: 400,
       body: { errors: [{ field: 'choices.kev.model' }, { field: 'choices.kev.effort' }] },
     })
-    expect(kev).toEqual({ model: null, effort: null })
+    expect(kev).toEqual({ model: null, effort: 'xhigh' })
     expect((await requestJson(app, `${URL}/models`, 'PUT', rest, ALICE)).status).toBe(400)
     expect(
       (await requestJson<CheckSettings>(app, URL, 'GET', undefined, ALICE)).body.models.version,
-    ).toBe(0)
+    ).toBe(1)
   })
 
   it('refuse a save over a newer one with 409 and keep the newer one', async () => {
@@ -135,7 +173,7 @@ describe('check settings routes', () => {
 
     const { body } = await requestJson<CheckSettings>(app, URL, 'GET', undefined, BOB)
 
-    expect(body.models.choices.default.model).toBe('opus')
+    expect(body.models.choices.default.model).toBe('sonnet')
     expect(body.webHosts.own).toHaveLength(1)
   })
 

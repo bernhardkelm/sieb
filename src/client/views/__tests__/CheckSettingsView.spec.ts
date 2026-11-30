@@ -1,7 +1,7 @@
 import { flushPromises } from '@vue/test-utils'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-import { buildModelInput } from '#core/__tests__/modelInput.ts'
+import { buildInitialModels, buildModelInput } from '#core/__tests__/modelInput.ts'
 import { DEFAULT_WEB_HOSTS } from '#core/webHosts/defaultWebHosts.ts'
 import { button, field, press, type } from '@/__tests__/accessPage'
 import { buildChecksResponse } from '@/__tests__/checkBuilders'
@@ -195,9 +195,72 @@ describe('CheckSettingsView', () => {
     expect(document.body.textContent).toContain('Web hosts: the list of this page decides')
     expect(button('Show older changes')).toBeUndefined()
   })
+
+  it('names sieb as who set the initial choices', async () => {
+    vi.mocked(fetchCheckSettingsChanges).mockResolvedValue({
+      changes: [
+        buildSettingsChange({ id: 3, kind: 'effort', subject: 'kev', by: 'sieb', after: 'xhigh' }),
+        buildSettingsChange({ id: 2, kind: 'effort', by: 'sieb', after: 'high' }),
+        buildSettingsChange({ id: 1, by: 'sieb' }),
+      ],
+      next: null,
+    })
+    await showPage()
+
+    expect(
+      [...document.body.querySelectorAll('.change')].map((entry) => [
+        entry.querySelector('.text')!.textContent,
+        entry.querySelector('.meta')!.textContent?.split(',')[0]?.trim(),
+      ]),
+    ).toEqual([
+      ['KEV: effort set to xhigh, was inherited', 'sieb (automatic)'],
+      ['Effort set to high, was worker default', 'sieb (automatic)'],
+      ['Model set to opus, was worker default', 'sieb (automatic)'],
+    ])
+  })
 })
 
 describe('model and effort', () => {
+  it('show the initial choices of every tier', async () => {
+    await showPage({ models: buildInitialModels() })
+
+    expect(tierText('kev')).toContain('opus, xhigh effort')
+    expect(tierText('critical')).toContain('opus, high effort')
+    expect(tierText('high')).toContain('opus, high effort')
+    expect(tierText('rest')).toContain('opus, medium effort')
+  })
+
+  it('keep the effort of a tier when only Default is cleared', async () => {
+    await showPage({ models: buildInitialModels() })
+    vi.mocked(saveModelSettings).mockImplementation(async (input) =>
+      buildCheckSettings({ models: { ...input, version: 2 } }),
+    )
+    type('Model, Default', '')
+    pick('Effort, Default', 'inherit')
+    await flushPromises()
+    await submit('Save model and effort')
+
+    expect(saveModelSettings).toHaveBeenCalledWith(buildInitialModels({ default: {} }))
+    expect(tierText('kev')).toContain('worker default, xhigh effort')
+    expect(tierText('high')).toContain('Worker default')
+  })
+
+  it('can be cleared to let the worker decide', async () => {
+    await showPage({ models: buildInitialModels() })
+    vi.mocked(saveModelSettings).mockImplementation(async (input) =>
+      buildCheckSettings({ models: { ...input, version: 2 } }),
+    )
+    type('Model, Default', '')
+    pick('Effort, Default', 'inherit')
+    pick('Effort, KEV', 'inherit')
+    pick('Effort, Rest', 'inherit')
+    await flushPromises()
+    await submit('Save model and effort')
+
+    expect(saveModelSettings).toHaveBeenCalledWith(buildModelInput())
+    expect(tierText('rest')).toContain('Worker default')
+  })
+
   it('are saved with the version they are based on', async () => {
     await showPage({ models: { version: 4 } })
     vi.mocked(saveModelSettings).mockResolvedValue(
@@ -275,7 +338,7 @@ describe('model and effort', () => {
     expect(tierText('kev')).toContain('Matches nothing: this sieb has no KEV source.')
   })
 
-  it('offer no way to fill in the suggested table', async () => {
+  it('warn about cheaper models and offer no way to fill in all tiers', async () => {
     await showPage()
 
     expect(document.body.textContent).toContain('Compare a cheaper model with Opus')

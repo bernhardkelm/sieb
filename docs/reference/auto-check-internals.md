@@ -371,8 +371,10 @@ The claim carries the model, the effort and the WebFetch hosts sieb's
 and effort are the ones of the [tier](../auto-check.md#model-and-effort-by-risk) of the finding at that
 moment, each inherited from Default where the tier leaves it open, or the escalation pair for an
 escalated check. The tier itself is stored with the check and never sent to the worker. A later change
-does not reach a running check. For each value sieb leaves open, and for a claim without
-settings, the worker uses its environment:
+does not reach a running check. The [initial choices](../auto-check.md#model-and-effort-by-risk) are stored by the
+database migration while nobody has saved model settings. Saved settings keep their values, also ones
+somebody cleared. For each value sieb leaves open, and for a claim without settings, the worker uses its
+environment, so with the initial choices its model and effort variables have no effect:
 
 | Value | Set in sieb | Left open in sieb |
 | --- | --- | --- |
@@ -405,17 +407,20 @@ When a check ends done, sieb decides in the same transaction whether to queue it
 it re-checks. Both are set by sieb at that moment, no request can set or change them, and a unique index
 allows one escalated check per check.
 
-What the model was comes from the settings the worker confirmed, under these rules:
+What the model and the effort were comes from the settings the worker confirmed, under these rules:
 
-- Only a model sieb sent counts. The report must repeat it, else sieb drops the report and the check is
-  unconfirmed. A worker can therefore confirm the model or fail to, but no report makes sieb escalate a
-  check its settings would not escalate.
+- Only a model sieb sent counts, and for a check on Opus only an effort sieb sent. The report must repeat
+  both, else sieb drops the report and the check is unconfirmed. A worker can therefore confirm them or
+  fail to, but no report makes sieb escalate a check its settings would not escalate.
+- A check on another model than Opus escalates unless the escalation pair is the very pair it ran with. A
+  check on Opus escalates when the escalation model is Opus too and its effort is below the one of the
+  pair, in the order `low`, `medium`, `high`, `xhigh`, `max`.
 - `opus` as a word of its own in an alias or id is Opus: `opus`, `opus[1m]`, `claude-opus-4-1`. `opusplan`
   is not, it runs another model outside plan mode. `default` and `best` name whatever the account
   resolves them to and never escalate, like no model at all.
 - The models in the usage report do not count. They also list the small model Claude Code uses for web
-  pages, and a fallback model that answered for a busy one. A check that was sent Opus and fell back does
-  not escalate. One that was sent another model and fell back to Opus escalates, at the cost of one run.
+  pages, and a fallback model that answered for a busy one. A check that was sent Opus and fell back counts
+  as Opus. One that was sent another model and fell back to Opus escalates, at the cost of one run.
 
 The escalated check runs like any other: same prompt, same token rules, same tools. Its token reaches only
 the proposals it filed itself, so Claude cannot read or name the first one, and no argument of
@@ -429,7 +434,9 @@ re-check has just filed. That one stays open and shows as outdated, so a stronge
 a race.
 
 What a compromised worker or a steered Claude gains stays small. It can file an unsure proposal on purpose
-and cause one more run for each check somebody queued, on a tier that sieb runs on another model than Opus.
+and cause at most one more run, with the escalation pair, for each check somebody queued, on a tier that
+sieb runs on another model than Opus or on Opus with a lower effort than a pair on Opus. With the initial
+choices that is the Rest tier.
 In that run it can replace the one unsure proposal with another one for the same finding. The replaced
 proposal stays readable, linked from the review of the new one through the first check, and nothing takes
 effect without a reviewer.

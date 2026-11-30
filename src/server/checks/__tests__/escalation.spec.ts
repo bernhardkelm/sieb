@@ -119,7 +119,10 @@ describe('a check with an unsure result', () => {
   })
 
   it.each([
-    ['runs on Opus', { choices: { default: { model: 'claude-opus-4-1' } } }],
+    [
+      'runs on Opus with the effort of the worker',
+      { choices: { default: { model: 'claude-opus-4-1' } } },
+    ],
     ['leaves the model to the worker', { choices: { default: { effort: 'low' as const } } }],
     ['switched the escalation off', { escalation: { enabled: false } }],
   ])('is not escalated while sieb %s', (_name, fields) => {

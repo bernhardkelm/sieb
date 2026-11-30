@@ -66,6 +66,22 @@ describe('claim by tier', () => {
     expect(readChecks(fixture.context).recent[0]).toMatchObject({ tier, escalates: null })
   })
 
+  it.each([
+    ['kev', 'xhigh', { severity: 'Low', exposure: 'internal' }, true],
+    ['critical', 'high', { severity: 'Critical', exposure: 'internal' }, false],
+    ['high', 'high', { severity: 'High', exposure: 'gated' }, false],
+    ['rest', 'medium', { severity: 'Medium', exposure: 'internal' }, false],
+  ] as const)('sends for %s opus with %s effort on a fresh install', (tier, effort, facts, kev) => {
+    const fixture = checkFixture()
+
+    sync(fixture, [{ imageRef: NGINX, ...facts }], kev ? ['CVE-2025-1000'] : [])
+    queueForUser(fixture.context, 'alice', [fixture.findings.nginx])
+    const claim = claimForWorker(fixture.context)!
+
+    expect(claim.settings).toEqual({ model: 'opus', effort, webHosts: null })
+    expect(getCheck(fixture.db, claim.checkId)?.tier).toBe(tier)
+  })
+
   it('uses the facts at the claim, not at queueing, and the worst of all instances', () => {
     const fixture = checkFixture()
 
@@ -80,22 +96,22 @@ describe('claim by tier', () => {
     expect(claimForWorker(fixture.context)?.settings?.model).toBe('opus')
   })
 
-  it('changes nothing while no tier is set', () => {
+  it('sends the stored default for a tier that is open', () => {
     const fixture = checkFixture()
 
     queueForUser(fixture.context, 'alice', [fixture.findings.nginx, fixture.findings.redis])
     const first = claimForWorker(fixture.context)!
 
-    expect(first.settings).toEqual({ model: null, effort: null, webHosts: null })
+    expect(first.settings).toEqual({ model: 'opus', effort: 'high', webHosts: null })
     finish(fixture, first)
     saveModels(
       fixture.context,
       'alice',
-      buildModelInput({ choices: { default: { model: 'opus', effort: 'high' } } }),
+      buildModelInput({ choices: { default: { model: 'haiku', effort: 'low' } } }),
     )
     expect(claimForWorker(fixture.context)?.settings).toMatchObject({
-      model: 'opus',
-      effort: 'high',
+      model: 'haiku',
+      effort: 'low',
     })
   })
 })

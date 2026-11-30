@@ -44,8 +44,8 @@ const WINDOWS = USAGE_WINDOWS.map((value) => ({
         A check counts under the model with the most output tokens and under its effort setting.
         Proposal, unsure, no proposal and failed are shares of the checks that were not cancelled.
         Unsure is an inconclusive proposal or one of low confidence. Escalated is the share of all
-        ended checks that were checked once more with a stronger model; those second checks are the
-        row Escalation, not their tier.
+        ended checks that were checked once more with a stronger model or more effort; those second
+        checks are the row Escalation, not their tier.
       </p>
     </div>
   </details>

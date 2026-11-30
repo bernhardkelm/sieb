@@ -2,7 +2,7 @@ import { buildModelInput, type ModelInputFields } from '#core/__tests__/modelInp
 import type { CheckSettings, CheckSettingsChange } from '#core/checkSettings.ts'
 
 /**
- * Builds settings nobody changed yet.
+ * Builds settings that leave everything to the worker.
  * @param {{ models?: ModelInputFields; webHosts?: Partial<CheckSettings['webHosts']>; privateAccess?: boolean }} overrides - Fields to set
  * @returns {CheckSettings} - Settings
  */

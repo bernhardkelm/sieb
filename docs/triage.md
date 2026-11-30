@@ -224,7 +224,7 @@ decision they are about.
 marks are per user, so your colleague still has the item. Proposals and re-opened decisions cannot
 be marked as seen. They leave when somebody handles them.
 
-A proposal of an Auto-check that is unsure can be [re-checked with a stronger model](auto-check.md#escalation).
+A proposal of an Auto-check that is unsure can be [re-checked with a stronger model or more effort](auto-check.md#escalation).
 Its review says so while that check is open, and the new proposal takes its place in the Inbox.
 
 Check several proposals to accept or reject them together with `a` or `d`. A dialog shows what

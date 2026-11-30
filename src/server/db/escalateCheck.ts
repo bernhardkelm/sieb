@@ -12,7 +12,7 @@ import { getProposal } from '#server/db/proposalRepository.ts'
 
 /**
  * Returns the proposal of a done check that asks for an escalation: filed by that very check, still
- * open, undecided, and unsure after a run on a model other than Opus, see needsEscalation.
+ * open, undecided, and unsure after a run below the escalation pair, see needsEscalation.
  * @param {DatabaseSync} db - Open database
  * @param {StoredCheck} check - Check that just ended
  * @returns {Proposal | null} - Proposal, null when the check is not escalated

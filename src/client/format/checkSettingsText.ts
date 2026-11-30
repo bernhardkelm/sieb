@@ -1,5 +1,6 @@
 import type { CheckSettingsChange, ModelChoice, SettingSource } from '#core/checkSettings.ts'
 import { MAX_MODEL_LENGTH } from '#core/claudeModel.ts'
+import { SYSTEM_ACTOR } from '#core/decisionEvent.ts'
 import type { OwnHostProblemCode } from '#core/webHosts/ownHostProblems.ts'
 import { MAX_OWN_WEB_HOSTS } from '#core/webHosts/webHostSyntax.ts'
 import { MODEL_TIER_LABELS } from '@/format/checkTierText'
@@ -144,3 +145,11 @@ export const settingsChangeText = (change: CheckSettingsChange): string => {
       return 'Wider web hosts confirmed with private access on'
   }
 }
+
+/**
+ * Names who made a change.
+ * @param {CheckSettingsChange} change - Change
+ * @returns {string} - User name, or that sieb made it by itself
+ */
+export const settingsChangeActor = ({ by }: Pick<CheckSettingsChange, 'by'>): string =>
+  by === SYSTEM_ACTOR ? `${SYSTEM_ACTOR} (automatic)` : by

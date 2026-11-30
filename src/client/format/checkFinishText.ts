@@ -35,7 +35,9 @@ const escalatedNotice = (check: CheckView, first: number): CheckFinishNotice => 
   return {
     title: `Auto-check done: ${check.vulnId} · ${shortImageName(check.imageRef)}`,
     description:
-      filed === null ? unchanged : `Proposal #${filed}, re-checked with a stronger model`,
+      filed === null
+        ? unchanged
+        : `Proposal #${filed}, re-checked with a stronger model or more effort`,
     proposalId: filed ?? first,
     failed: false,
   }

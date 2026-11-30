@@ -6,12 +6,14 @@ import type { ReportedRunSettings } from '#core/checkRunSettings.ts'
 import { DEFAULT_WEB_HOSTS } from '#core/webHosts/defaultWebHosts.ts'
 import { DAY_MS } from '#core/timeUnits.ts'
 import { checkFixture } from '#server/checks/__tests__/checkFixtures.ts'
+import { leaveModelsOpen } from '#server/checks/__tests__/leaveModelsOpen.ts'
 import { startCheckRetention } from '#server/checks/checkRetention.ts'
 import { saveModels, saveWebHosts } from '#server/checks/checkSettingsCommands.ts'
 import { cancelForUser, queueForUser } from '#server/checks/userCommands.ts'
 import { recordResult } from '#server/checks/recordResult.ts'
 import { claimForWorker } from '#server/checks/workerCommands.ts'
 import { readCheckDetail } from '#server/db/checkDetail.ts'
+import { readCheckSettings } from '#server/db/checkSettingsRepository.ts'
 
 const RESULT = { status: 'done' as const, error: null, durationMs: 1, usage: null, reply: null }
 const WORKER_REPORT: ReportedRunSettings = {
@@ -27,11 +29,14 @@ type Fixture = ReturnType<typeof checkFixture>
  * @param {Fixture} fixture - Check fixture
  * @returns {string[]} - Hosts in force
  */
-const configure = ({ context }: Fixture): string[] => {
+const configure = ({ context, db }: Fixture): string[] => {
   saveModels(
     context,
     'alice',
-    buildModelInput({ choices: { default: { model: 'opus', effort: 'high' } } }),
+    buildModelInput({
+      version: readCheckSettings(db).models.version,
+      choices: { default: { model: 'claude-opus-4-1', effort: 'max' } },
+    }),
   )
   saveWebHosts(context, 'alice', {
     version: 0,
@@ -61,8 +66,10 @@ const listCount = ({ db }: Fixture): number =>
   Number(db.prepare('SELECT COUNT(*) AS n FROM check_host_lists').get()?.n)
 
 describe('claim settings', () => {
-  it('leave everything to the worker until something was saved', () => {
+  it('leave everything to the worker once the default was cleared', () => {
     const fixture = checkFixture()
+
+    leaveModelsOpen(fixture.context)
     const { checkId, settings } = claim(fixture, fixture.findings.nginx)
 
     expect(settings).toEqual({ model: null, effort: null, webHosts: null })
@@ -80,14 +87,14 @@ describe('claim settings', () => {
     const hosts = configure(fixture)
     const { checkId, settings } = claim(fixture, fixture.findings.nginx)
 
-    expect(settings).toEqual({ model: 'opus', effort: 'high', webHosts: hosts })
+    expect(settings).toEqual({ model: 'claude-opus-4-1', effort: 'max', webHosts: hosts })
 
     cancelForUser(fixture.context, 'alice', checkId)
 
     expect(readCheckDetail(fixture.db, checkId)?.settings).toEqual({
       confirmed: false,
-      model: { value: 'opus', source: 'sieb' },
-      effort: { value: 'high', source: 'sieb' },
+      model: { value: 'claude-opus-4-1', source: 'sieb' },
+      effort: { value: 'max', source: 'sieb' },
       webHosts: { source: 'sieb', hosts, added: ['docs.vendor.org'], disabled: ['quay.io'] },
     })
   })
@@ -100,21 +107,21 @@ describe('claim settings', () => {
     saveModels(
       fixture.context,
       'bob',
-      buildModelInput({ version: 1, choices: { default: { model: 'haiku' } } }),
+      buildModelInput({ version: 2, choices: { default: { model: 'haiku' } } }),
     )
     saveWebHosts(fixture.context, 'bob', { version: 1, source: 'worker', disabled: [], own: [] })
     recordResult(fixture.context, checkId, {
       ...RESULT,
       settings: {
-        model: { value: 'opus', source: 'sieb' },
-        effort: { value: 'high', source: 'sieb' },
+        model: { value: 'claude-opus-4-1', source: 'sieb' },
+        effort: { value: 'max', source: 'sieb' },
         webHosts: { hosts, source: 'sieb' },
       },
     })
 
     expect(readCheckDetail(fixture.db, checkId)?.settings).toMatchObject({
       confirmed: true,
-      model: { value: 'opus', source: 'sieb' },
+      model: { value: 'claude-opus-4-1', source: 'sieb' },
       webHosts: { source: 'sieb', added: ['docs.vendor.org'] },
     })
     expect(claim(fixture, fixture.findings.redis).settings).toEqual({
@@ -128,6 +135,8 @@ describe('claim settings', () => {
 describe('reported settings', () => {
   it('store the worker values sieb left open', () => {
     const fixture = checkFixture()
+
+    leaveModelsOpen(fixture.context)
     const { checkId } = claim(fixture, fixture.findings.nginx)
 
     recordResult(fixture.context, checkId, {
@@ -153,7 +162,7 @@ describe('reported settings', () => {
 
     expect(readCheckDetail(fixture.db, checkId)?.settings).toMatchObject({
       confirmed: false,
-      model: { value: 'opus', source: 'sieb' },
+      model: { value: 'claude-opus-4-1', source: 'sieb' },
     })
     expect(fixture.logs.join('\n')).toContain('other settings than sieb sent')
   })
@@ -204,6 +213,8 @@ describe('host lists', () => {
   it('are stored once for checks with the same list', () => {
     const fixture = checkFixture()
 
+    leaveModelsOpen(fixture.context)
+
     for (const id of [fixture.findings.nginx, fixture.findings.redis]) {
       recordResult(fixture.context, claim(fixture, id).checkId, {
         ...RESULT,
@@ -218,6 +229,7 @@ describe('host lists', () => {
     const fixture = checkFixture()
     const { context, db, findings } = fixture
 
+    leaveModelsOpen(context)
     recordResult(context, claim(fixture, findings.nginx).checkId, {
       ...RESULT,
       settings: WORKER_REPORT,

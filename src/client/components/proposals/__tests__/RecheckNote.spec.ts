@@ -34,7 +34,7 @@ describe('RecheckNote', () => {
     const note = await mountNote({ queued: [ESCALATED] })
 
     expect(note.text()).toBe(
-      'Being re-checked with a stronger model (#5, queued). Its proposal replaces this one unless you decide before.',
+      'Being re-checked with a stronger model or more effort (#5, queued). Its proposal replaces this one unless you decide before.',
     )
     expect(note.get('a').attributes('href')).toBe('/checks/5')
 

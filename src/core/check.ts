@@ -27,7 +27,7 @@ export const CHECK_PHASES = ['preparing', 'investigating', 'reporting'] as const
 
 export type CheckPhase = (typeof CHECK_PHASES)[number]
 
-/** The check an escalated check repeats with a stronger model, and the proposal it re-checks */
+/** The check an escalated check repeats with a stronger model or more effort, and the proposal it re-checks */
 export interface CheckEscalation {
   checkId: number // stays after the first check was deleted
   stored: boolean // false once the retention deleted the first check

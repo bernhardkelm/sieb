@@ -1141,7 +1141,7 @@ every route answers 404 `{ "error": "checks_disabled" }`.
 
 | Field | Meaning |
 | --- | --- |
-| `models` | `{ version, choices, escalation }`. `choices` holds `{ model, effort }` for `default`, `kev`, `critical`, `high` and `rest`. `null` inherits: a tier from `default`, `default` from the worker. `escalation` is `{ enabled, model, effort }` |
+| `models` | `{ version, choices, escalation }`. `choices` holds `{ model, effort }` for `default`, `kev`, `critical`, `high` and `rest`. `null` inherits: a tier from `default`, `default` from the worker. Initially `version` is 1, `default` is `opus` with `high`, `kev` has the effort `xhigh`, `rest` the effort `medium`, and everything else is `null`. `escalation` is `{ enabled, model, effort }` |
 | `webHosts` | `{ version, source, disabled, own }`. `source` `worker` sends no list, `sieb` sends the built-in hosts without `disabled` plus `own`. `own` entries are `{ host, addedBy, addedAt, confirmed }`. `confirmed` is whether somebody allowed the host while `privateAccess` was on. While it is on, other own hosts are not sent |
 | `privateAccess` | Whether checks can reach private images and source: Auto-check, `SIEB_CREDENTIALS_KEY` and `SIEB_FETCHER_SECRET` are set |
 
@@ -1180,7 +1180,7 @@ Codes of `own.<index>`: `required`, `too_long`, `not_ascii`, `not_lower_case`, `
 `escalation_model`, `escalation_effort`, `hosts_source`, `host_added`, `host_removed`, `host_disabled`,
 `host_enabled`, `host_confirmed` (an own host, with private access on) or `private_access` (`confirmed`,
 other growth of the hosts), `subject` the host or the tier. The log is append-only, the database refuses
-updates, deletes and replacements. Each save also writes one log line.
+updates, deletes and replacements. The initial choices are logged with `by` `sieb`. Each save also writes one log line.
 
 ## Access credentials
 

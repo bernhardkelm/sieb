@@ -255,9 +255,15 @@ with. The page exists while Auto-check is on. Any signed-in user may change it, 
 change applies from the next check on. A running check keeps what it started with.
 
 Model and effort: an alias such as `opus` or a model id, and an effort level, for all checks or per
-[tier](#model-and-effort-by-risk), and the [escalation](#escalation). What **Default** leaves open comes
-from the worker's `SIEB_CHECKER_MODEL` and `SIEB_CHECKER_EFFORT`, without them from the account and
-from Claude Code.
+[tier](#model-and-effort-by-risk), and the [escalation](#escalation). As long as nobody has saved model
+settings, the [initial choices](#model-and-effort-by-risk) apply, on a new install and on an updated one.
+Settings somebody saved stay as they are.
+
+sieb's values win over the worker's environment. `SIEB_CHECKER_MODEL` and `SIEB_CHECKER_EFFORT` apply only
+to what the tier and **Default** leave open, without them the account and Claude Code decide. To let the
+worker's environment decide everything, empty the model of every row, set the effort of **Default** to
+**Worker default** and of the tiers to **Inherits**, then save. Clearing Default alone leaves KEV and Rest
+their initial effort. What you clear stays cleared. The escalation keeps its own pair.
 
 Web hosts: the hosts Claude may open with WebFetch.
 
@@ -283,7 +289,8 @@ Own hosts that were saved while private access was off do not take effect when i
 leaves them out of the list it sends, the rest applies. The page marks them **Not confirmed** and offers
 **Confirm hosts**.
 
-**Changes** lists who changed and confirmed what and when. The log is append-only. When somebody else saved in the
+**Changes** lists who changed and confirmed what and when. The initial choices are listed with
+**sieb (automatic)** as their author. The log is append-only. When somebody else saved in the
 meantime, your save is refused and your input stays until you load theirs. Leaving the page with
 unsaved changes asks first.
 
@@ -304,39 +311,63 @@ would get. Without a [KEV source](deployment.md#kev-source) no finding is KEV li
 matches, and the settings page says so.
 
 A tier may set a model, an effort, both or neither. What it leaves open comes from **Default**, each
-value on its own. Every tier starts open, so all checks run with the same settings until you change
-that. The column **Runs with** shows the result.
+value on its own. The column **Runs with** shows the result. Initially, Default is `opus` with effort
+`high`, KEV and Rest set only their effort, and the other two tiers are open:
 
-The risk to watch is a wrong `not_affected`: accepting it mutes the alert. Before you put a cheaper model
-on a tier, run the same findings with both models and have somebody compare the proposals without
-knowing which model wrote them. The table below is a starting point for such a comparison. It is
-untested, sieb does not fill it in for you:
+| Tier | Runs with initially |
+| --- | --- |
+| KEV | `opus`, `xhigh` |
+| Critical or public | `opus`, `high` |
+| High | `opus`, `high` |
+| Rest | `opus`, `medium` |
 
-| Tier | Model | Effort |
-| --- | --- | --- |
-| KEV | `opus` | `xhigh` |
-| Critical or public | `opus` | `high` |
-| High | `opus` | `high` |
-| Rest | `sonnet` | `medium` |
+The risk to watch is a wrong `not_affected`: accepting it mutes the alert. The choices were compared on
+eight real findings of the Rest tier, partly with repeats, against answers checked in the upstream
+sources:
+
+| Model and effort | Result |
+| --- | --- |
+| Opus, medium | No wrong verdict in 12 runs, at about 70 percent of the cost of high effort |
+| Opus, low | About a quarter of the cost of high effort. Once, in three runs of the same finding, it called it not affected without checking the component. The [escalation](#escalation) repeats such a run only when its confidence is low |
+| Sonnet, medium | Filed a wrong `not_affected` with medium confidence, which the escalation does not catch |
+| Sonnet, high | Called one finding not affected twice without checking the component |
+| Fable | Slower and several times as expensive. On a critical finding it relied on a sandbox it had only read |
+
+A second comparison ran Opus with medium and with high effort on 24 randomly drawn findings of the Rest
+tier from 13 images. Both were unsure in none of them. 21 verdicts matched. In the other three, medium effort
+was the more cautious one or closed the finding as accepted instead of not affected. It cost about three
+quarters of high effort.
+
+For KEV, extra-high effort checked the call path further than high effort on the one KEV finding it was
+tried on.
+
+These are small samples: they show risks, not error rates. No error in 24 runs still allows a true rate of
+up to about 12 percent. The tiers above Rest were compared on four findings only. Before you put another model on a tier, run the same findings with both models and
+have somebody compare the proposals without knowing which model wrote them.
 
 ### Escalation
 
-A check on a cheaper model that ends unsure is queued once more with a stronger one, initially `opus`
-with effort `high`. That happens when all of this holds:
+A check that ends unsure is queued once more with a stronger model or more effort, initially `opus` with
+effort `high`. With the initial choices that concerns the Rest tier, which runs on `opus` with effort
+`medium`. It happens when all of this holds:
 
-- The escalation is on. It is on initially and does nothing while every check runs on Opus.
+- The escalation is on. It is on initially.
 - The check is done and its proposal is inconclusive or of low confidence.
 - The proposal is still open and nobody decided the finding.
-- sieb's settings chose the model, it is not Opus, and the worker confirmed it. A model the worker's
-  environment or the account chose, or a report that does not match what sieb sent, never escalates.
-- The check is not an escalated one itself, and it would not run with the same model and effort again.
+- The check ran on a model other than Opus and would not run with the same model and effort again, or it
+  ran on Opus with a lower effort than the escalation, whose model is Opus too. The order is `low`,
+  `medium`, `high`, `xhigh`, `max`. An equal or higher effort, such as `xhigh` for KEV, is never repeated.
+- sieb's settings chose that model, for a check on Opus also the effort, and the worker confirmed it. What
+  the worker's environment or the account chose, or a report that does not match what sieb sent, never
+  escalates.
+- The check is not an escalated one itself.
 
 The second check belongs to the same requester and takes the place of the first one in the limit of 500
 open checks, at the end of the queue. It gets the same prompt as the first and cannot see the first
 proposal.
 
-While it waits or runs, the review of the first proposal says "Being re-checked with a stronger model"
-with a link. You can wait, or decide anyway. When the second check is done, its proposal replaces the
+While it waits or runs, the review of the first proposal says "Being re-checked with a stronger model or
+more effort" with a link. You can wait, or decide anyway. When the second check is done, its proposal replaces the
 first one, which becomes superseded. In these cases the first proposal stays as it is:
 
 | Case | What happens |

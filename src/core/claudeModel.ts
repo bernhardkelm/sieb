@@ -24,6 +24,15 @@ export const isClaudeModel = (value: unknown): value is string =>
 export const isClaudeEffort = (value: unknown): value is ClaudeEffort =>
   (CLAUDE_EFFORTS as readonly unknown[]).includes(value)
 
+/**
+ * Returns whether an effort level is below another one, in the order of CLAUDE_EFFORTS.
+ * @param {ClaudeEffort} effort - Effort level
+ * @param {ClaudeEffort} than - Effort level to compare with
+ * @returns {boolean} - False for an equal or higher level
+ */
+export const isLowerEffort = (effort: ClaudeEffort, than: ClaudeEffort): boolean =>
+  CLAUDE_EFFORTS.indexOf(effort) < CLAUDE_EFFORTS.indexOf(than)
+
 /** Aliases that leave the choice to the account, what they run with is unknown */
 const OPEN_ALIASES: readonly string[] = ['default', 'best']
 

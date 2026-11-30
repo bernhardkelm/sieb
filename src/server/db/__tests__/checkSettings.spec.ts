@@ -1,8 +1,13 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest'
 
-import { buildModelChoices, buildModelInput } from '#core/__tests__/modelInput.ts'
-import type { WebHostSettingsInput } from '#core/checkSettings.ts'
+import {
+  buildInitialModels,
+  buildModelChoices,
+  buildModelInput,
+} from '#core/__tests__/modelInput.ts'
+import type { CheckSettingsChange, WebHostSettingsInput } from '#core/checkSettings.ts'
+import { SYSTEM_ACTOR } from '#core/decisionEvent.ts'
 import { DEFAULT_WEB_HOSTS } from '#core/webHosts/defaultWebHosts.ts'
 import { readSettingsChanges } from '#server/db/checkSettingsChanges.ts'
 import { readCheckSettings } from '#server/db/checkSettingsRepository.ts'
@@ -40,6 +45,14 @@ const saveHosts = (
     { actor: 'alice', privateAccess: false, now: NOW, ...save },
   )
 
+/**
+ * Lists the logged changes without those sieb made by itself.
+ * @param {ReturnType<typeof openDatabase>} db - Database
+ * @returns {CheckSettingsChange[]} - Changes, newest first
+ */
+const changesOfUsers = (db: ReturnType<typeof openDatabase>): CheckSettingsChange[] =>
+  readSettingsChanges(db).changes.filter(({ by }) => by !== SYSTEM_ACTOR)
+
 describe('saveModelSettings', () => {
   it('stores model and effort, logs each change and raises the version', () => {
     const db = openDatabase(MEMORY_DB)
@@ -47,29 +60,30 @@ describe('saveModelSettings', () => {
     expect(
       saveModelSettings(
         db,
-        buildModelInput({ choices: { default: { model: 'opus', effort: 'high' } } }),
+        buildInitialModels({ default: { model: 'sonnet', effort: 'max' } }),
         'alice',
         NOW,
       ),
     ).toEqual({
       ok: true,
       changes: [
-        { kind: 'model', subject: 'default', before: null, after: 'opus' },
-        { kind: 'effort', subject: 'default', before: null, after: 'high' },
+        { kind: 'model', subject: 'default', before: 'opus', after: 'sonnet' },
+        { kind: 'effort', subject: 'default', before: 'high', after: 'max' },
       ],
     })
-    expect(readCheckSettings(db).models).toEqual(
-      buildModelInput({ version: 1, choices: { default: { model: 'opus', effort: 'high' } } }),
-    )
+    expect(readCheckSettings(db).models).toEqual({
+      ...buildInitialModels({ default: { model: 'sonnet', effort: 'max' } }),
+      version: 2,
+    })
     expect(readClaimSettings(db, FINDING, PLAIN)).toEqual({
       tier: 'rest',
-      settings: { model: 'opus', effort: 'high', webHosts: null },
+      settings: { model: 'sonnet', effort: 'medium', webHosts: null },
     })
   })
 
   it('refuses a save based on an older version and stores nothing', () => {
     const db = openDatabase(MEMORY_DB)
-    const first = buildModelInput({ choices: { default: { model: 'opus' } } })
+    const first = buildInitialModels({ default: { model: 'sonnet', effort: 'high' } })
 
     saveModelSettings(db, first, 'alice', NOW)
 
@@ -82,16 +96,16 @@ describe('saveModelSettings', () => {
       ),
     ).toEqual({ ok: false, error: 'settings_changed' })
     expect(readCheckSettings(db).models.choices).toEqual(first.choices)
-    expect(readSettingsChanges(db).changes).toHaveLength(1)
+    expect(changesOfUsers(db)).toHaveLength(1)
   })
 
   it('keeps the version and the log when nothing changed', () => {
     const db = openDatabase(MEMORY_DB)
-    const input = buildModelInput({ choices: { default: { model: null, effort: null } } })
+    const input = buildInitialModels()
 
     expect(saveModelSettings(db, input, 'alice', NOW)).toEqual({ ok: true, changes: [] })
-    expect(readCheckSettings(db).models.version).toBe(0)
-    expect(readSettingsChanges(db).changes).toEqual([])
+    expect(readCheckSettings(db).models.version).toBe(1)
+    expect(changesOfUsers(db)).toEqual([])
   })
 
   it('keeps the rows of tiers this version does not know', () => {
@@ -118,7 +132,11 @@ describe('the tiers and the escalation', () => {
   it('are stored together and log each change with its tier', () => {
     const db = openDatabase(MEMORY_DB)
     const input = buildModelInput({
-      choices: { kev: { model: 'opus', effort: 'xhigh' }, rest: { model: 'sonnet' } },
+      choices: {
+        default: { model: 'opus', effort: 'high' },
+        kev: { model: 'opus', effort: 'max' },
+        rest: { model: 'sonnet', effort: 'medium' },
+      },
       escalation: { enabled: false, model: 'claude-opus-4-1', effort: 'max' },
     })
 
@@ -126,24 +144,45 @@ describe('the tiers and the escalation', () => {
       ok: true,
       changes: [
         { kind: 'model', subject: 'kev', before: null, after: 'opus' },
-        { kind: 'effort', subject: 'kev', before: null, after: 'xhigh' },
+        { kind: 'effort', subject: 'kev', before: 'xhigh', after: 'max' },
         { kind: 'model', subject: 'rest', before: null, after: 'sonnet' },
         { kind: 'escalation', subject: null, before: 'on', after: 'off' },
         { kind: 'escalation_model', subject: null, before: 'opus', after: 'claude-opus-4-1' },
         { kind: 'escalation_effort', subject: null, before: 'high', after: 'max' },
       ],
     })
-    expect(readCheckSettings(db).models).toEqual({ ...input, version: 1 })
-    expect(readSettingsChanges(db).changes).toHaveLength(6)
+    expect(readCheckSettings(db).models).toEqual({ ...input, version: 2 })
+    expect(changesOfUsers(db)).toHaveLength(6)
   })
 
-  it('leave every claim to the worker until a save', () => {
+  it('leave every claim to the worker once everything was cleared', () => {
     const db = openDatabase(MEMORY_DB)
+
+    saveModelSettings(db, buildModelInput(), 'alice', NOW)
 
     for (const finding of [FINDING, { ...FINDING, kev: true }]) {
       expect(readClaimSettings(db, finding, PLAIN).settings).toEqual({
         model: null,
         effort: null,
+        webHosts: null,
+      })
+    }
+  })
+
+  it('keep their own value when only the default is cleared', () => {
+    const db = openDatabase(MEMORY_DB)
+
+    saveModelSettings(db, buildInitialModels({ default: {} }), 'alice', NOW)
+
+    for (const [finding, effort] of [
+      [{ ...FINDING, kev: true }, 'xhigh'],
+      [{ ...FINDING, severity: 'Critical' }, null],
+      [{ ...FINDING, severity: 'High' }, null],
+      [FINDING, 'medium'],
+    ] as const) {
+      expect(readClaimSettings(db, finding, PLAIN).settings).toEqual({
+        model: null,
+        effort,
         webHosts: null,
       })
     }
@@ -184,9 +223,7 @@ describe('saveWebHostSettings', () => {
         { host: '*.vendor.net', addedBy: 'bob', addedAt: LATER.toISOString(), confirmed: false },
       ],
     })
-    expect(
-      readSettingsChanges(db).changes.map(({ by, kind, subject }) => [by, kind, subject]),
-    ).toEqual([
+    expect(changesOfUsers(db).map(({ by, kind, subject }) => [by, kind, subject])).toEqual([
       ['bob', 'host_enabled', 'quay.io'],
       ['bob', 'host_disabled', 'ghcr.io'],
       ['bob', 'host_added', '*.vendor.net'],
@@ -260,9 +297,15 @@ describe('readSettingsChanges', () => {
     const first = readSettingsChanges(db, null, 2)
 
     expect(first.changes.map(({ subject }) => subject)).toEqual(['b.vendor.org', 'a.vendor.org'])
-    expect(first.next).toBe(2)
-    expect(readSettingsChanges(db, first.next, 2)).toMatchObject({
-      changes: [{ kind: 'hosts_source', before: 'worker', after: 'sieb' }],
+    expect(first.next).not.toBeNull()
+    expect(readSettingsChanges(db, first.next, 1).changes).toMatchObject([
+      { kind: 'hosts_source', before: 'worker', after: 'sieb' },
+    ])
+    expect(readSettingsChanges(db, first.next)).toMatchObject({
+      changes: [
+        { kind: 'hosts_source' },
+        ...Array.from({ length: 4 }, () => ({ by: SYSTEM_ACTOR })),
+      ],
       next: null,
     })
   })

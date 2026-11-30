@@ -127,8 +127,8 @@ describe('limited result', () => {
         resumed_by: null,
         run_settings: JSON.stringify({
           confirmed: false,
-          model: { value: null, source: 'worker' },
-          effort: { value: null, source: 'worker' },
+          model: { value: 'opus', source: 'sieb' },
+          effort: { value: 'high', source: 'sieb' },
           hostsSource: 'worker',
         }),
         tier: 'high',

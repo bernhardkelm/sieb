@@ -58,14 +58,17 @@ defineExpose({ dirty })
       <p class="hint">
         sieb sorts a check by the risk of its finding when it starts, into the first tier that
         matches. A model is an alias such as <code>opus</code> or <code>sonnet</code>, or a model
-        id. What a tier leaves open comes from Default, and what Default leaves open from the
-        worker's <code>SIEB_CHECKER_MODEL</code> and <code>SIEB_CHECKER_EFFORT</code>, without them
-        from the account and from Claude Code.
+        id. What a tier leaves open comes from Default. Initially every check runs on
+        <code>opus</code>, with <code>xhigh</code> effort for KEV, <code>medium</code> for Rest and
+        <code>high</code> for the others. What Default leaves open comes from the worker's
+        <code>SIEB_CHECKER_MODEL</code> and <code>SIEB_CHECKER_EFFORT</code>, without them from the
+        account and from Claude Code.
       </p>
       <CalloutBox tone="warning">
         <p>
           Compare a cheaper model with Opus on your own findings before you set it on a tier. A
-          wrong "Not affected" mutes the alert once it is accepted.
+          wrong "Not affected" mutes the alert once it is accepted, and the escalation only repeats
+          inconclusive and low-confidence results.
         </p>
       </CalloutBox>
       <ModelTierTable v-model="draft.rows" :resolved="resolved" :errors-of="form.errorsOf" />

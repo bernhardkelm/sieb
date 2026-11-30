@@ -286,7 +286,7 @@ The review reads from top to bottom, the answer first:
 - The header with the verdict, Claude's confidence and the client that filed the proposal (the
   Claude app, Claude Code or Auto-check). For an Auto-check it also names the model, the effort and the
   [tier](auto-check.md#model-and-effort-by-risk) it ran with, and the check on the other side of an
-  [escalation](auto-check.md#escalation). While a stronger model re-checks the proposal, a note says so.
+  [escalation](auto-check.md#escalation). While the proposal is re-checked with a stronger model or more effort, a note says so.
 - The summary: the answer in one or two sentences.
 - **What to do**, for proposals that plan a fix: the layer that ships the vulnerable component
   (dependency, base image, image or platform), the patch action in one line with a copy button for
