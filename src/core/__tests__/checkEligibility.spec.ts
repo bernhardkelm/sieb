@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
 import type { AccessScope } from '#core/accessScope.ts'
-import { CHECK_SKIP_REASONS } from '#core/check.ts'
+import { CHECK_SKIP_REASONS } from '#core/checkQueueing.ts'
 import { eligibilityFactsOf, findingCheckBlocker } from '#core/checkEligibility.ts'
 import type { ImageAccessSources, PullProbeResult } from '#core/imageVisibility.ts'
 import { DEFAULT_PUBLIC_REGISTRIES } from '#core/registryHost.ts'

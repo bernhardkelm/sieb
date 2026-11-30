@@ -2,11 +2,11 @@
 import { ref } from 'vue'
 
 import type { FindingDetail } from '#core/findingView.ts'
+import DraftGuardDialog from '@/components/common/DraftGuardDialog.vue'
 import BaseButton from '@/components/common/BaseButton.vue'
 import DecisionCard from '@/components/decision/DecisionCard.vue'
 import DecisionForm from '@/components/decision/DecisionForm.vue'
 import RevokeDialog from '@/components/decision/RevokeDialog.vue'
-import DraftGuardDialog from '@/components/finding/DraftGuardDialog.vue'
 import ProposalNotice from '@/components/proposals/ProposalNotice.vue'
 import { useDecisionCardActions } from '@/composables/useDecisionCardActions'
 import { useDecisionFormMode } from '@/composables/useDecisionFormMode'
@@ -80,7 +80,12 @@ const { revokeTarget, revoking, reconfirming } = cards
       @update:open="revokeTarget = $event ? revokeTarget : null"
       @confirm="cards.revoke"
     />
-    <DraftGuardDialog :dirty="draftGuarded" @keep="form?.focusReason()" />
+    <DraftGuardDialog
+      :dirty="draftGuarded"
+      title="Discard the unsaved decision?"
+      description="The status, reason and expiry you entered for this finding are lost."
+      @keep="form?.focusReason()"
+    />
   </div>
 </template>
 

@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest'
 
-import type { CheckCreateResponse } from '#core/check.ts'
+import type { CheckCreateResponse } from '#core/checkQueueing.ts'
 import type { FindingDetailResponse } from '#core/findingApiTypes.ts'
 import type { FindingView } from '#core/findingView.ts'
 import {

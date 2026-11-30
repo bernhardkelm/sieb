@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest'
 
-import { CLAIM, PREPARED, testConfig } from '#checker/__tests__/checkFixtures.ts'
+import { CLAIM, PREPARED, RUN_SETTINGS, testConfig } from '#checker/__tests__/checkFixtures.ts'
 import { claudeArgs, claudeEnv, mcpConfig } from '#checker/claude/claudeInvocation.ts'
 import { claudeSettings } from '#checker/claude/claudeSettings.ts'
 import { workspacePrompt } from '#checker/claude/workspacePrompt.ts'
@@ -13,7 +13,7 @@ const domains = config.webDomains
 
 describe('claude invocation', () => {
   it('builds the documented headless command with the prompt first', () => {
-    expect(claudeArgs('Investigate', layout, 40, domains)).toEqual([
+    expect(claudeArgs('Investigate', layout, 40, RUN_SETTINGS)).toEqual([
       '-p',
       'Investigate',
       '--output-format',
@@ -34,9 +34,14 @@ describe('claude invocation', () => {
       '--disable-slash-commands',
       '--no-session-persistence',
     ])
-    expect(claudeArgs('x', layout, 1, domains, 'opus').slice(-2)).toEqual(['--model', 'opus'])
-    expect(claudeArgs('x', layout, 1, domains)).not.toContain('--model')
-    expect(claudeArgs('- bullet', layout, 1, domains)[1]).toBe('\n- bullet')
+    expect(
+      claudeArgs('x', layout, 1, {
+        ...RUN_SETTINGS,
+        model: { value: 'opus', source: 'sieb' },
+      }).slice(-2),
+    ).toEqual(['--model', 'opus'])
+    expect(claudeArgs('x', layout, 1, RUN_SETTINGS)).not.toContain('--model')
+    expect(claudeArgs('- bullet', layout, 1, RUN_SETTINGS)[1]).toBe('\n- bullet')
   })
 
   it('passes PATH, the check HOME, TMPDIR, the quiet variables and the credential descriptor', () => {
@@ -65,7 +70,7 @@ describe('claude invocation', () => {
 
   it('never puts a secret or the sieb token on the command line or into the env', () => {
     const exposed = JSON.stringify([
-      claudeArgs(workspacePrompt(CLAIM, config.platform, PREPARED), layout, 40, domains),
+      claudeArgs(workspacePrompt(CLAIM, config.platform, PREPARED), layout, 40, RUN_SETTINGS),
       claudeEnv(config.credential.kind, config.path, layout),
       claudeSettings(layout, domains),
     ])
@@ -128,6 +133,6 @@ describe('claude invocation', () => {
         'Read(//work/check-7/mcp.json)',
       ]),
     )
-    expect(claudeArgs('x', layout, 1, domains).join(' ')).not.toMatch(/Bash/)
+    expect(claudeArgs('x', layout, 1, RUN_SETTINGS).join(' ')).not.toMatch(/Bash/)
   })
 })

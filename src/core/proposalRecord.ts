@@ -1,3 +1,5 @@
+import type { CheckTier } from '#core/checkTier.ts'
+import type { ClaudeEffort } from '#core/claudeModel.ts'
 import type { DecisionJustification } from '#core/decision.ts'
 import type {
   EvidenceBasis,
@@ -65,6 +67,22 @@ export interface ProposalProposer {
   clientKind: ProposalClientKind | null // null when unknown or filed before sieb recorded it
 }
 
+/** What the Auto-check that filed a proposal ran with */
+export interface ProposalCheckRun {
+  tier: CheckTier | null // null for a check that started before sieb knew tiers
+  model: string | null // requested model, null for the account default or not reported
+  effort: ClaudeEffort | null // null for the default of Claude Code or not reported
+}
+
+/** Auto-check whose token filed a proposal */
+export interface ProposalCheck {
+  id: number // stays after the check was deleted
+  stored: boolean // false once the retention deleted the check
+  run: ProposalCheckRun | null // null once the check was deleted and for older checks
+  escalatedFrom: number | null // first check of an escalated one
+  escalatedTo: number | null // escalated check that followed
+}
+
 /** Governing decision of one target at a point in time, imageRef null for the all-scope target */
 export interface ProposalDecisionRef {
   imageRef: string | null
@@ -79,6 +97,7 @@ export interface ProposalImageAccess extends ImageAccess {
 
 export interface Proposal extends ProposalInput, ProposalProposer {
   id: number
+  check: ProposalCheck | null // null for every other client
   imageAccess: ProposalImageAccess[] // per target image when proposed
   basisDecisions: ProposalDecisionRef[] // governing decisions when proposed
   state: ProposalState

@@ -112,6 +112,7 @@ Off by default. Setup is in [Set it up](../auto-check.md#set-it-up).
 | `SIEB_WORKER_SECRET` | unset | Required when on: bearer secret of the worker, at least 32 characters without whitespace. sieb has no `_FILE` variant |
 | `SIEB_CHECK_TIMEOUT_SECONDS` | `1200` | Time limit of one check, 1 to 14400. sieb fails a check one minute after it, the check's token expires ten minutes after it |
 | `SIEB_CHECK_MAX_TURNS` | `60` | Turn limit the worker hands to Claude Code, 1 to 500 |
+| `SIEB_CHECK_RETENTION_DAYS` | `180` | Days an ended check and a recorded Claude limit are kept, 30 to 3650, since the usage overview covers 30 days. Applies while `SIEB_CHECKS_ENABLED` is off as well, see [How long checks are kept](../auto-check.md#how-long-checks-are-kept) |
 
 ### Private access
 
@@ -179,9 +180,9 @@ in the fetcher, must be one line of printable characters without spaces, at most
 | `SIEB_CHECKER_POLL_SECONDS` | `10` | Wait between claims while the queue is empty, 1 to 60 |
 | `SIEB_CHECKER_IMAGE_MAX_BYTES` | `4294967296` (4 GiB) | Cap on the uncompressed filesystems of all images of one check. With the fetcher it takes effect there |
 | `SIEB_CHECKER_PLATFORM` | `linux/amd64` | Platform exported from multi-platform images, `os/arch` or `os/arch/variant` |
-| `SIEB_CHECKER_MODEL` | account default | Model alias or id passed as `--model`, such as `opus`. Up to 64 lower-case letters, digits, `.`, `-` and `[]` |
-| `SIEB_CHECKER_EFFORT` | Claude Code's default | Passed as `--effort`: `low`, `medium`, `high`, `xhigh` or `max` |
-| `SIEB_CHECKER_WEB_DOMAINS` | built-in list | Hosts WebFetch may reach, comma or space separated. `*.example.org` covers every subdomain. A list replaces the defaults |
+| `SIEB_CHECKER_MODEL` | account default | Model alias or id passed as `--model`, such as `opus`, unless the [settings page](../auto-check.md#settings) sets one for the tier of the check or as default. Up to 64 lower-case letters, digits, `.`, `-` and `[]` |
+| `SIEB_CHECKER_EFFORT` | Claude Code's default | Passed as `--effort`: `low`, `medium`, `high`, `xhigh` or `max`, unless the settings page sets one for the tier of the check or as default |
+| `SIEB_CHECKER_WEB_DOMAINS` | built-in list | Hosts WebFetch may reach, comma or space separated. `*.example.org` covers every subdomain. A list replaces the defaults, at most 200 hosts. Ignored once the settings page puts sieb's list in force |
 | `SIEB_FETCHER_URL` | unset | `http://127.0.0.1:<port>` of the fetcher in the same pod, loopback only. Unset runs in single-container mode |
 | `SIEB_FETCHER_LOCAL_SECRET`, `SIEB_FETCHER_LOCAL_SECRET_FILE` | required with `SIEB_FETCHER_URL` | Secret the checker and the fetcher share, at least 32 characters |
 | `SIEB_CHECKER_SHARED_DIR` | `/shared` | Mount of the shared workspace volume, read-only here. Must differ from `SIEB_CHECKER_WORKDIR` |

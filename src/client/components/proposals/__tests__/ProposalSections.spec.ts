@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import type { ProposalDetail } from '#core/proposalApiTypes.ts'
 import type { ProposalFix } from '#core/proposal.ts'
-import { mountWithProviders } from '@/__tests__/mountWithProviders'
+import { mountOnAppRoutes } from '@/__tests__/mountOnAppRoutes'
 import {
   buildInconclusiveDetail,
   buildProposal,
@@ -29,10 +29,10 @@ let wrapper: VueWrapper | null = null
 /**
  * Mounts the review sections on a detail.
  * @param {ProposalDetail} detail - Proposal detail
- * @returns {HTMLElement} - Sections element
+ * @returns {Promise<HTMLElement>} - Sections element
  */
-const sections = (detail: ProposalDetail): HTMLElement => {
-  wrapper = mountWithProviders(ProposalSections, { detail })
+const sections = async (detail: ProposalDetail): Promise<HTMLElement> => {
+  wrapper = (await mountOnAppRoutes(ProposalSections, { detail }, '/inbox/proposals/7')).wrapper
   return wrapper.get<HTMLElement>('.proposal-sections').element
 }
 
@@ -67,7 +67,7 @@ describe('ProposalSections', () => {
 
     vi.stubGlobal('navigator', { clipboard: { writeText } })
 
-    const root = sections(
+    const root = await sections(
       buildProposalDetail({
         proposal: buildProposal({
           verdict: 'needs_patch',
@@ -95,8 +95,8 @@ describe('ProposalSections', () => {
     expect(writeText).toHaveBeenCalledWith('alpine:3.24.4')
   })
 
-  it('keeps only the fixed version and review reason in Fix path, nothing twice', () => {
-    const root = sections(
+  it('keeps only the fixed version and review reason in Fix path, nothing twice', async () => {
+    const root = await sections(
       buildProposalDetail({
         proposal: buildProposal({
           verdict: 'needs_patch',
@@ -115,8 +115,8 @@ describe('ProposalSections', () => {
     expect(root.textContent!.match(/about 15 minutes/gu)).toHaveLength(1)
   })
 
-  it('shows steps without an action and skips the section without either', () => {
-    const steps = sections(
+  it('shows steps without an action and skips the section without either', async () => {
+    const steps = await sections(
       buildProposalDetail({
         proposal: buildProposal({ fix: { ...FIX, action: null, layer: null } }),
       }),
@@ -126,7 +126,7 @@ describe('ProposalSections', () => {
     expect(steps.querySelector('.what-to-do .steps')).not.toBeNull()
     wrapper?.unmount()
 
-    const none = sections(
+    const none = await sections(
       buildProposalDetail({
         proposal: buildProposal({ fix: { ...FIX, action: null, change: null }, review: REVIEW }),
       }),
@@ -140,9 +140,9 @@ describe('ProposalSections', () => {
     ])
   })
 
-  it('hides empty fix rows for not_affected, accepted and inconclusive, titled Review', () => {
+  it('hides empty fix rows for not_affected, accepted and inconclusive, titled Review', async () => {
     for (const verdict of ['not_affected', 'accepted'] as const) {
-      const root = sections(
+      const root = await sections(
         buildProposalDetail({
           proposal: buildProposal({
             verdict,
@@ -158,14 +158,14 @@ describe('ProposalSections', () => {
       wrapper?.unmount()
     }
 
-    const inconclusive = sections(buildInconclusiveDetail({ fix: null }))
+    const inconclusive = await sections(buildInconclusiveDetail({ fix: null }))
 
     expect(terms(inconclusive.querySelector('.fix-and-review'))).toEqual(['Review by'])
   })
 
-  it('keeps Not stated for needs_patch and fix_planned', () => {
+  it('keeps Not stated for needs_patch and fix_planned', async () => {
     for (const verdict of ['needs_patch', 'fix_planned'] as const) {
-      const root = sections(
+      const root = await sections(
         buildProposalDetail({
           proposal: buildProposal({
             verdict,
@@ -185,8 +185,8 @@ describe('ProposalSections', () => {
     }
   })
 
-  it('lists what is missing under the summary for inconclusive, without accept effects', () => {
-    const root = sections(buildInconclusiveDetail({ fix: FIX }))
+  it('lists what is missing under the summary for inconclusive, without accept effects', async () => {
+    const root = await sections(buildInconclusiveDetail({ fix: FIX }))
 
     expect(titles(root).slice(0, 3)).toEqual(['Summary', 'Missing to decide', 'Evidence basis'])
     expect(titles(root)).not.toContain('What to do')

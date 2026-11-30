@@ -65,4 +65,21 @@ describe('Auto-check config', () => {
       /SIEB_CHECK_MAX_TURNS/,
     )
   })
+
+  it('reads the retention of ended checks, also while checks are off', () => {
+    expect(readConfig({}, CWD).checkRetentionDays).toBe(180)
+    expect(readConfig(ON, CWD).checkRetentionDays).toBe(180)
+
+    for (const days of [30, 365, 3650]) {
+      expect(readConfig({ SIEB_CHECK_RETENTION_DAYS: String(days) }, CWD).checkRetentionDays).toBe(
+        days,
+      )
+    }
+
+    for (const value of ['29', '0', '3651', '1.5', 'forever']) {
+      expect(() => readConfig({ SIEB_CHECK_RETENTION_DAYS: value }, CWD)).toThrow(
+        /SIEB_CHECK_RETENTION_DAYS must be an integer between 30 and 3650/,
+      )
+    }
+  })
 })

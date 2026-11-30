@@ -1,17 +1,31 @@
 <script setup lang="ts">
+import { computed } from 'vue'
+
 import type { CheckView } from '#core/check.ts'
 import CheckChip from '@/components/checks/CheckChip.vue'
 import CheckFinding from '@/components/checks/CheckFinding.vue'
+import CheckLink from '@/components/checks/CheckLink.vue'
 import BaseButton from '@/components/common/BaseButton.vue'
 import SectionHeading from '@/components/common/SectionHeading.vue'
 import StatusDot from '@/components/common/StatusDot.vue'
 
-defineProps<{
+const props = defineProps<{
   check: CheckView | null
   workerOnline: boolean
+  paused: boolean
 }>()
 
 defineEmits<{ cancel: [check: CheckView] }>()
+
+const idleText = computed(() => {
+  if (props.paused) {
+    return 'Nothing running. Queued checks wait until the pause ends.'
+  }
+
+  return props.workerOnline
+    ? 'Nothing running, the worker picks up the next queued check.'
+    : 'Nothing running. Queued checks wait until the worker polls again.'
+})
 </script>
 
 <template>
@@ -28,8 +42,14 @@ defineEmits<{ cancel: [check: CheckView] }>()
     <div v-if="check" class="items">
       <div class="item">
         <CheckFinding :check="check" />
+        <CheckLink :check-id="check.id" :vuln-id="check.vulnId" />
         <CheckChip :check="check" focusable />
-        <span class="meta">requested by {{ check.requestedBy }}</span>
+        <span class="meta">
+          <template v-if="check.escalates"
+            >escalated from #{{ check.escalates.checkId }} ·
+          </template>
+          requested by {{ check.requestedBy }}
+        </span>
         <BaseButton
           class="push"
           :aria-label="`Cancel the running check of ${check.vulnId}`"
@@ -40,11 +60,7 @@ defineEmits<{ cancel: [check: CheckView] }>()
       </div>
     </div>
     <p v-else class="none">
-      {{
-        workerOnline
-          ? 'Nothing running, the worker picks up the next queued check.'
-          : 'Nothing running. Queued checks wait until the worker polls again.'
-      }}
+      {{ idleText }}
     </p>
   </section>
 </template>

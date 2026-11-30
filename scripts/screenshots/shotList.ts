@@ -62,11 +62,11 @@ export const SHOTS: readonly Shot[] = [
   },
   { name: 'checks', viewport: 'desktop', path: () => '/checks' },
   {
-    name: 'checks-recent',
+    name: 'check',
     viewport: 'desktop',
-    path: () => '/checks',
-    prepare: (page) => page.scrollTo('h2, h3', { text: 'Recent' }),
+    path: (seed) => `/checks/${seed.detailCheckId}`,
   },
+  { name: 'mobile-checks', viewport: 'phone', path: () => '/checks' },
   { name: 'access', viewport: 'desktop', path: () => '/access' },
   {
     name: 'access-form',

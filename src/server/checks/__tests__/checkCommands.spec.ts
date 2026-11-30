@@ -11,9 +11,10 @@ import {
   REDIS,
   START,
 } from '#server/checks/__tests__/checkFixtures.ts'
-import { readChecks } from '#server/checks/readChecks.ts'
+import { readChecks, readDetail } from '#server/checks/readChecks.ts'
 import { cancelForUser, queueForUser } from '#server/checks/userCommands.ts'
-import { claimForWorker, recordHeartbeat, recordResult } from '#server/checks/workerCommands.ts'
+import { recordResult } from '#server/checks/recordResult.ts'
+import { claimForWorker, recordHeartbeat } from '#server/checks/workerCommands.ts'
 import { hashTokenSecret } from '#server/auth/tokenSecrets.ts'
 import { findTokenByHash, getOwnToken } from '#server/db/apiTokenRepository.ts'
 import { getCheck } from '#server/db/checkRepository.ts'
@@ -192,9 +193,7 @@ describe('recordResult', () => {
       }),
     ).toBe('ok')
 
-    const [recent] = readChecks(context).recent
-
-    expect(recent).toMatchObject({
+    expect(readDetail(context, id)).toMatchObject({
       id,
       state: 'done',
       durationMs: 90_000,

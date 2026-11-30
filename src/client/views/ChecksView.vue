@@ -1,18 +1,31 @@
 <script setup lang="ts">
+import { ref } from 'vue'
+import { RouterLink, RouterView } from 'vue-router'
+
+import CheckPauseNotice from '@/components/checks/CheckPauseNotice.vue'
+import CheckHistory from '@/components/checks/CheckHistory.vue'
 import CheckQueue from '@/components/checks/CheckQueue.vue'
-import CheckUsageSummary from '@/components/checks/CheckUsageSummary.vue'
 import ChecksDisabled from '@/components/checks/ChecksDisabled.vue'
-import RecentChecks from '@/components/checks/RecentChecks.vue'
 import RunningCheck from '@/components/checks/RunningCheck.vue'
+import CheckUsage from '@/components/checkUsage/CheckUsage.vue'
+import UsageActivity from '@/components/checkUsage/UsageActivity.vue'
 import ConfirmDialog from '@/components/common/ConfirmDialog.vue'
 import EmptyState from '@/components/common/EmptyState.vue'
 import LoadState from '@/components/common/LoadState.vue'
+import { useChecksController } from '@/composables/useChecksController'
 import { useChecksPage } from '@/composables/useChecksPage'
+import { ROUTE_NAMES } from '@/router/routeNames'
 import { useChecksStore } from '@/stores/checksStore'
 
 const checks = useChecksStore()
 const { empty, confirmOpen, confirmText, cancelling, requestCancel, confirmCancel } =
   useChecksPage()
+
+const history = ref<InstanceType<typeof CheckHistory> | null>(null)
+const { filters, rows, sort, currentKey, panels, select, resetSort } = useChecksController(
+  () => history.value?.focusSearch(),
+  () => confirmOpen.value,
+)
 </script>
 
 <template>
@@ -23,26 +36,40 @@ const { empty, confirmOpen, confirmText, cancelling, requestCancel, confirmCance
       :error="checks.error"
       @retry="checks.refresh()"
     />
-    <ChecksDisabled v-else-if="!checks.enabled" />
+    <ChecksDisabled v-else-if="!checks.enabled" class="page" />
+    <EmptyState v-else-if="empty" class="page" title="No checks yet">
+      Pick Auto-check on a finding of a public image, or of one a credential on the Access page
+      covers, in its panel or for selected rows in Triage. Claude checks one finding at a time and
+      files a proposal to the Inbox.
+      <template #actions>
+        <p v-if="!checks.workerOnline" class="offline">The worker is offline right now.</p>
+        <RouterLink :to="{ name: ROUTE_NAMES.CHECK_SETTINGS }">Auto-check settings</RouterLink>
+      </template>
+    </EmptyState>
     <template v-else>
-      <EmptyState v-if="empty" title="No checks yet">
-        Pick Auto-check on a finding of a public image, or of one a credential on the Access page
-        covers, in its panel or for selected rows in Triage. Claude checks one finding at a time and
-        files a proposal to the Inbox.
-        <template v-if="!checks.workerOnline" #actions>
-          <p class="offline">The worker is offline right now.</p>
-        </template>
-      </EmptyState>
-      <div v-else class="sections">
-        <RunningCheck
-          :check="checks.running"
-          :worker-online="checks.workerOnline"
-          @cancel="requestCancel"
-        />
-        <CheckQueue :checks="checks.queued" @cancel="requestCancel" />
-        <CheckUsageSummary v-if="checks.usage" :summary="checks.usage" />
-        <RecentChecks :checks="checks.recent" />
+      <div class="page overview">
+        <div class="open">
+          <CheckPauseNotice v-if="checks.pause" :pause="checks.pause" />
+          <RunningCheck
+            :check="checks.running"
+            :worker-online="checks.workerOnline"
+            :paused="checks.pause !== null"
+            @cancel="requestCancel"
+          />
+          <CheckQueue :checks="checks.queued" @cancel="requestCancel" />
+        </div>
+        <CheckUsage />
+        <UsageActivity class="activity" />
       </div>
+      <CheckHistory
+        ref="history"
+        v-model:filters="filters"
+        :rows="rows"
+        :sort="sort"
+        :current-key="currentKey"
+        @select="select"
+        @reset-sort="resetSort"
+      />
     </template>
     <ConfirmDialog
       v-model:open="confirmOpen"
@@ -53,11 +80,14 @@ const { empty, confirmOpen, confirmText, cancelling, requestCancel, confirmCance
       :busy="cancelling"
       @confirm="confirmCancel"
     />
+    <RouterView v-if="!checks.loaded || checks.enabled" v-slot="{ Component }">
+      <component :is="Component" @close="panels.close" @cancel="requestCancel" />
+    </RouterView>
   </div>
 </template>
 
 <style scoped>
-.checks-view {
+.page {
   padding: var(--space-4);
 }
 
@@ -65,10 +95,28 @@ const { empty, confirmOpen, confirmText, cancelling, requestCancel, confirmCance
   color: var(--color-warning);
 }
 
-.sections {
+.overview > *,
+.open {
+  min-width: 0;
+}
+
+.overview,
+.open {
   display: flex;
   flex-direction: column;
   gap: var(--space-6);
-  max-width: var(--content-max-width);
+  min-width: 0;
+}
+
+@media (min-width: 1200px) {
+  .overview {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) calc(var(--space-base) * 105);
+    align-items: start;
+  }
+
+  .activity {
+    grid-column: 1 / -1;
+  }
 }
 </style>

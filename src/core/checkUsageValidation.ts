@@ -1,5 +1,5 @@
 import type { ValidationIssue } from '#core/errorApiTypes.ts'
-import type { CheckUsage } from '#core/check.ts'
+import { boundUsage, type CheckUsage } from '#core/checkUsage.ts'
 import { MAX_CHECK_MODEL_LENGTH, MAX_CHECK_MODELS } from '#core/checkLimits.ts'
 
 const MODEL_ID_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._:@/[\]-]*$/
@@ -40,7 +40,7 @@ export const cleanModels = (value: unknown): string[] | undefined => {
 
 /**
  * Reads the Claude usage of a worker result: null, or an object with non-negative integer counts
- * and a non-negative finite cost or null. Unknown keys are dropped.
+ * and a non-negative finite cost or null. Values above their cap are cut, unknown keys dropped.
  * @param {unknown} value - Raw usage
  * @param {ValidationIssue[]} errors - Collected errors, appended to
  * @returns {CheckUsage | null} - Usage, null when absent or invalid
@@ -71,7 +71,7 @@ export const readCheckUsage = (value: unknown, errors: ValidationIssue[]): Check
 
   const models = cleanModels(raw.models)
 
-  return {
+  return boundUsage({
     inputTokens: raw.inputTokens as number,
     outputTokens: raw.outputTokens as number,
     cacheReadTokens: raw.cacheReadTokens as number,
@@ -79,5 +79,5 @@ export const readCheckUsage = (value: unknown, errors: ValidationIssue[]): Check
     costUsd: cost,
     turns: raw.turns as number,
     ...(models === undefined ? {} : { models }),
-  }
+  })
 }

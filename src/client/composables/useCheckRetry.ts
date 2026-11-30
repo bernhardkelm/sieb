@@ -21,13 +21,19 @@ export interface CheckRetry {
  * Re-queues the finding of a failed or cancelled check through POST /api/checks, with the skip
  * reasons and toasts of every Auto-check, blocked while the feature is off or the worker offline.
  * @param {() => CheckView} check - Getter of the check the action belongs to
+ * @param {() => boolean} latest - Whether the server calls the check the latest of its finding, for one the poll does not list
  * @returns {CheckRetry} - Availability, block reason, in-flight state and retry
  */
-export const useCheckRetry = (check: () => CheckView): CheckRetry => {
+export const useCheckRetry = (
+  check: () => CheckView,
+  latest: () => boolean = () => false,
+): CheckRetry => {
   const checks = useChecksStore()
   const { submitting, submit } = useAutoCheck()
 
-  const available = computed(() => isRetryableCheck(check(), checks.latestFor(check().findingId)))
+  const available = computed(() =>
+    isRetryableCheck(check(), checks.latestFor(check().findingId) ?? (latest() ? check() : null)),
+  )
   const blockedBy = computed(() =>
     availabilityReason({ enabled: checks.enabled, workerOnline: checks.workerOnline }),
   )

@@ -7,13 +7,13 @@ export const MCP_SERVER_NAME = 'sieb'
 /**
  * Returns the tool uses that run without approval, everything else that needs approval is
  * denied: the sieb and inspect tools, WebSearch, and WebFetch only for the given hosts.
- * @param {string[]} webDomains - Hosts WebFetch may reach
+ * @param {readonly string[]} webHosts - Hosts WebFetch may reach
  * @returns {string[]} - Permission allow rules
  */
-export const allowRules = (webDomains: string[]): string[] => [
+export const allowRules = (webHosts: readonly string[]): string[] => [
   `mcp__${MCP_SERVER_NAME}__*`,
   `mcp__${INSPECT_SERVER_NAME}__*`,
-  ...webDomains.map((domain) => `WebFetch(domain:${domain})`),
+  ...webHosts.map((host) => `WebFetch(domain:${host})`),
   'WebSearch',
 ]
 
@@ -43,19 +43,19 @@ const denyTree = (path: string): string => `Read(/${path}/**)`
  * WebFetch limited to the allowed hosts, and the check's MCP config and settings unreadable, with
  * a shared workspace also the whole private check directory.
  * @param {CheckLayout} layout - Check paths
- * @param {string[]} webDomains - Hosts WebFetch may reach
+ * @param {readonly string[]} webHosts - Hosts WebFetch may reach
  * @returns {Record<string, unknown>} - Settings JSON for --settings
  */
 export const claudeSettings = (
   layout: CheckLayout,
-  webDomains: string[],
+  webHosts: readonly string[],
 ): Record<string, unknown> => ({
   permissions: {
     defaultMode: 'dontAsk',
     disableBypassPermissionsMode: 'disable',
     blockReadsOutsideWorkingDirectories: true,
     blockWritesOutsideWorkingDirectories: true,
-    allow: allowRules(webDomains),
+    allow: allowRules(webHosts),
     deny: [
       'Bash',
       'Edit',

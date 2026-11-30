@@ -6,7 +6,7 @@ import { performance } from 'node:perf_hooks'
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-import type { WorkerResult } from '#core/check.ts'
+import type { WorkerResult } from '#core/workerProtocol.ts'
 import { CLAIM, PULLED, testConfig } from '#checker/__tests__/checkFixtures.ts'
 import { createFakeRunner, toolBehaviour, type Behaviour } from '#checker/__tests__/fakeRunner.ts'
 import type { WorkerApi } from '#checker/api/workerApi.ts'
@@ -80,7 +80,7 @@ describe('runCheck with the fetcher', () => {
 
     await mkdir(config.workdir, { recursive: true })
 
-    const result = await runCheck(CLAIM, {
+    const { result } = await runCheck(CLAIM, {
       api,
       runner,
       config,

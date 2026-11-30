@@ -1,4 +1,4 @@
-import type { WorkerClaim, WorkerClaimImage } from '#core/check.ts'
+import type { WorkerClaim, WorkerClaimImage } from '#core/workerProtocol.ts'
 import { SOURCE_SKIP_REASONS, type CheckedSource } from '#core/privateAccess.ts'
 import type { CheckLayout } from '#checker/workspace/checkLayout.ts'
 import type { WorkspaceImages } from '#checker/workspace/prepareWorkspace.ts'

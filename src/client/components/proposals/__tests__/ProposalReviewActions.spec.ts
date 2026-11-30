@@ -2,7 +2,7 @@ import { flushPromises, type VueWrapper } from '@vue/test-utils'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import type { ProposalAcceptResponse, ProposalDetail } from '#core/proposalApiTypes.ts'
-import { mountWithProviders } from '@/__tests__/mountWithProviders'
+import { mountOnAppRoutes } from '@/__tests__/mountOnAppRoutes'
 import {
   buildDecisionView,
   buildProposal,
@@ -47,11 +47,17 @@ let closed = vi.fn<() => void>()
 const review = async (): Promise<HTMLElement> => {
   resolved = vi.fn<() => void>()
   closed = vi.fn<() => void>()
-  wrapper = mountWithProviders(ProposalReview, {
-    proposalId: 7,
-    onResolved: resolved,
-    onClose: closed,
-  })
+  wrapper = (
+    await mountOnAppRoutes(
+      ProposalReview,
+      {
+        proposalId: 7,
+        onResolved: resolved,
+        onClose: closed,
+      },
+      '/inbox/proposals/7',
+    )
+  ).wrapper
   await flushPromises()
   return wrapper.get<HTMLElement>('.proposal-review').element
 }

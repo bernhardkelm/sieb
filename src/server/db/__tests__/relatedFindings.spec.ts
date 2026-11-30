@@ -10,6 +10,8 @@ import type { ProposalInput } from '#core/proposalRecord.ts'
 import { DEFAULT_PUBLIC_REGISTRIES } from '#core/registryHost.ts'
 import { acceptProposal } from '#server/db/acceptProposal.ts'
 import { createProposal } from '#server/db/createProposal.ts'
+import { seedToken } from '#server/db/__tests__/tokenFixture.ts'
+import { fileProposal } from '#server/db/__tests__/fileProposal.ts'
 import { listDecisions } from '#server/db/decisionRepository.ts'
 import type { CreateProposalResult } from '#server/db/proposalCommandResult.ts'
 import { getProposal } from '#server/db/proposalRepository.ts'
@@ -30,7 +32,7 @@ const propose = (
   overrides: Partial<ProposalInput>,
   checkId: number | null = null,
 ): CreateProposalResult =>
-  createProposal(
+  (checkId === null ? fileProposal : createProposal)(
     db,
     buildProposalInput({ vulnId: TARGET_CVE, imageRefs: [COREDNS], ...overrides }),
     { proposer: PROPOSER, checkId, publicRegistries: DEFAULT_PUBLIC_REGISTRIES, now: NOW },
@@ -77,7 +79,7 @@ describe('createProposal with related findings', () => {
 
   it('treats every image of the CVE as the target of an all-scope proposal', () => {
     const { db, elsewhere } = relatedDatabase(NOW)
-    const result = createProposal(
+    const result = fileProposal(
       db,
       buildProposalInput({
         vulnId: SIBLING_CVE,
@@ -98,6 +100,13 @@ describe('createProposal with related findings', () => {
       { findingId: elsewhere, note: null },
     ]
 
+    const at = NOW.toISOString()
+
+    seedToken(db, { checkId: 7 })
+    db.prepare(
+      `INSERT INTO checks (id, finding_id, vuln_id, image_ref, requested_by, state, created_at,
+         started_at, heartbeat_at, token_id) VALUES (7, 1, ?, ?, 'dev', 'running', ?, ?, ?, 1)`,
+    ).run(TARGET_CVE, COREDNS, at, at, at)
     expect(propose(db, { relatedFindings: related }, 7)).toEqual({
       ok: false,
       error: 'invalid_related',

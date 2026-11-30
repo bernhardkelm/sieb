@@ -1,7 +1,7 @@
 import type { DatabaseSync } from 'node:sqlite'
 
 import type { Clock } from '#core/clock.ts'
-import { WORKER_ONLINE_MS } from '#core/checkLimits.ts'
+import { DEFAULT_CHECK_RETENTION_DAYS, WORKER_ONLINE_MS } from '#core/checkLimits.ts'
 import type { CheckConfig } from '#server/checkConfigValues.ts'
 import type { CredentialVault } from '#server/credentials/credentialVault.ts'
 import { MCP_PATH } from '#server/mcp/mcpEndpointUrl.ts'
@@ -22,6 +22,7 @@ export interface CheckContext {
   mcpUrl: string // absolute /mcp URL handed to the worker
   timeoutSeconds: number
   maxTurns: number
+  retentionDays: number // days an ended check is kept
   presence: WorkerPresence
   fetcherConfigured: boolean // SIEB_FETCHER_SECRET is set, the fetcher routes are served
   privateVault: CredentialVault | null // vault of usable credentials, null without the key or the fetcher
@@ -46,7 +47,7 @@ export const createWorkerPresence = (): WorkerPresence => {
 /**
  * Creates the shared check context of both listeners. Stored credentials make private images
  * eligible only with both the vault and the fetcher secret, since only the fetcher pulls them.
- * @param {{ db: DatabaseSync; clock: Clock; log: (message: string) => void; publicRegistries: readonly string[]; publicUrl: string; config: Pick<CheckConfig, 'timeoutSeconds' | 'maxTurns'> & { fetcherSecret?: string | null }; vault?: CredentialVault | null; pullProber?: PullProber | null }} deps - Database, clock, logger, public registries, public origin, check settings, credential vault and pull prober
+ * @param {{ db: DatabaseSync; clock: Clock; log: (message: string) => void; publicRegistries: readonly string[]; publicUrl: string; config: Pick<CheckConfig, 'timeoutSeconds' | 'maxTurns'> & { fetcherSecret?: string | null }; retentionDays?: number; vault?: CredentialVault | null; pullProber?: PullProber | null }} deps - Database, clock, logger, public registries, public origin, check settings, retention, credential vault and pull prober
  * @returns {CheckContext} - Context
  */
 export const createCheckContext = ({
@@ -56,6 +57,7 @@ export const createCheckContext = ({
   publicRegistries,
   publicUrl,
   config,
+  retentionDays = DEFAULT_CHECK_RETENTION_DAYS,
   vault = null,
   pullProber = null,
 }: {
@@ -65,6 +67,7 @@ export const createCheckContext = ({
   publicRegistries: readonly string[]
   publicUrl: string
   config: Pick<CheckConfig, 'timeoutSeconds' | 'maxTurns'> & { fetcherSecret?: string | null }
+  retentionDays?: number
   vault?: CredentialVault | null
   pullProber?: PullProber | null
 }): CheckContext => ({
@@ -75,6 +78,7 @@ export const createCheckContext = ({
   mcpUrl: new URL(MCP_PATH, publicUrl).href,
   timeoutSeconds: config.timeoutSeconds,
   maxTurns: config.maxTurns,
+  retentionDays,
   presence: createWorkerPresence(),
   fetcherConfigured: (config.fetcherSecret ?? null) !== null,
   privateVault: (config.fetcherSecret ?? null) === null ? null : vault,

@@ -87,12 +87,12 @@ src/
     sync/          snapshot upsert, sync service and scheduler
     metrics/       reads the values /metrics renders
     mcp/           /mcp endpoint, its guards, OAuth metadata, server instructions, triage prompt, tools/
-    checks/        Auto-check on the sieb side: queueing, claims, results, check tokens, fetcher access
+    checks/        Auto-check on the sieb side: queueing, claims, results, retention, check tokens, fetcher access
     credentials/   access credentials: vault with sealed secrets, tests, throttling, write checks
     visibility/    anonymous pull probe and image access sources (public, credential, restricted)
   checker/   Auto-check worker sieb-checker and fetcher sieb-fetcher, one image (#checker/*)
     main.ts        reads the config and runs the poll loop
-    config/        value parsers, secrets from files, link to the fetcher, the WebFetch host list
+    config/        value parsers, secrets from files, link to the fetcher, the fallback host list
     api/           worker API client and claim validation
     check/         poll loop with backoff, one check run, heartbeat, workspace wipe
     workspace/     check paths, crane export through the tar filter, symlink containment, inventory
@@ -121,7 +121,8 @@ The client stores in `src/client/stores/`:
 
 - Findings and their views: findings, finding detail, images, CVEs, decisions, labels, stats, sync.
 - Review: inbox, proposals, proposal review, finding seen marks, selection, hand-off target.
-- Auto-check and access: checks, credentials.
+- Auto-check and access: checks, check history, check detail, check usage, check settings,
+  credentials.
 - Session: me, MCP info, filters, data version.
 
 ## Mock data
@@ -258,7 +259,9 @@ npm view @anthropic-ai/claude-code-linux-arm64-musl@<version> dist.integrity
 
 Put them into `CLAUDE_CODE_INTEGRITY_AMD64` and `CLAUDE_CODE_INTEGRITY_ARM64`, then re-check the
 permission settings described in
-[Auto-check internals](docs/reference/auto-check-internals.md). CI runs the image once before
+[Auto-check internals](docs/reference/auto-check-internals.md) and the result fields and texts its
+[Claude limits](docs/reference/auto-check-internals.md#claude-limits) section names. Both come from the
+CLI, not from a documented contract. CI runs the image once before
 publishing it: it must refuse to start without `SIEB_WORKER_URL` as checker and as fetcher, print the
 git and Claude Code versions and answer `tools/list` on the inspect server.
 

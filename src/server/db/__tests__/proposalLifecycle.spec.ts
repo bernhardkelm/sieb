@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest'
 import { NOW } from '#core/__tests__/coreBuilders.ts'
 import { buildProposalInput, PROPOSER } from '#core/__tests__/proposalBuilders.ts'
 import { MAX_OPEN_PROPOSALS } from '#core/proposalRecord.ts'
-import { createProposal } from '#server/db/createProposal.ts'
+import { fileProposal } from '#server/db/__tests__/fileProposal.ts'
 import { getProposal, insertProposal } from '#server/db/proposalRepository.ts'
 import { applySnapshot } from '#server/sync/applySnapshot.ts'
 import { supersedeResolvedProposals } from '#server/sync/supersedeResolvedProposals.ts'
@@ -29,14 +29,14 @@ describe('proposal lifecycle', () => {
       })
     }
 
-    expect(createProposal(db, buildProposalInput(), CONTEXT)).toMatchObject({ ok: true })
-    expect(createProposal(db, buildProposalInput(), CONTEXT)).toMatchObject({ ok: true })
-    expect(createProposal(db, buildProposalInput({ imageRefs: [REDIS] }), CONTEXT)).toEqual({
+    expect(fileProposal(db, buildProposalInput(), CONTEXT)).toMatchObject({ ok: true })
+    expect(fileProposal(db, buildProposalInput(), CONTEXT)).toMatchObject({ ok: true })
+    expect(fileProposal(db, buildProposalInput({ imageRefs: [REDIS] }), CONTEXT)).toEqual({
       ok: false,
       error: 'too_many_proposals',
     })
     expect(
-      createProposal(db, buildProposalInput({ imageRefs: [REDIS] }), {
+      fileProposal(db, buildProposalInput({ imageRefs: [REDIS] }), {
         ...CONTEXT,
         proposer: { ...PROPOSER, proposedBy: 'bob' },
       }),
@@ -73,7 +73,7 @@ describe('proposal lifecycle', () => {
   it('supersedes proposals whose findings all resolved in a sync', () => {
     const db = seededDatabase(NOW)
     const proposal = (imageRefs: string[] | null): number => {
-      const result = createProposal(
+      const result = fileProposal(
         db,
         buildProposalInput(imageRefs === null ? { scope: 'all', imageRefs } : { imageRefs }),
         { ...CONTEXT, proposer: { ...PROPOSER, proposedBy: `user-${String(imageRefs)}` } },

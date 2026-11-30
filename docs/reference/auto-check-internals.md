@@ -15,6 +15,9 @@ On this page
 - [Image extraction](#image-extraction)
 - [What reaches Claude](#what-reaches-claude)
 - [Claude Code permissions](#claude-code-permissions)
+- [Claude limits](#claude-limits)
+- [Settings of a check](#settings-of-a-check)
+- [Escalation](#escalation)
 - [Web access](#web-access)
 - [Inspect tools](#inspect-tools)
 - [Known limits](#known-limits)
@@ -39,10 +42,10 @@ and runs Claude. The fetcher (`src/checker/fetcher/fetcherMain.ts`) pulls images
 source. The steps below describe the two-container layout; the differences of the
 single-container layout follow.
 
-1. The checker polls `POST /worker/claim` on sieb's worker listener. sieb hands out the oldest
-   queued check, and only while no check runs. The claim carries up to three images with their
-   scanned digests, the prompt, the MCP URL, the timeout, the turn limit and a
-   [check token](mcp.md#auto-check-tokens).
+1. The checker polls `POST /worker/claim` on sieb's worker listener. sieb hands out the first
+   check of the [queue](#claude-limits), and only while no check runs. The claim carries up to three images with their
+   scanned digests, the prompt, the MCP URL, the timeout, the turn limit, a
+   [check token](mcp.md#auto-check-tokens) and the [settings](#settings-of-a-check) in force.
 2. The checker creates its private directory `<workdir>/check-<id>/` and posts the check id and
    the time left to the fetcher's `/prepare` endpoint.
 3. The fetcher asks sieb for the registry logins and the image list of the check
@@ -54,7 +57,8 @@ single-container layout follow.
    working directory and the time left as wall-clock limit.
 5. Claude investigates and files its verdict through sieb's MCP endpoint with the check token.
 6. The checker reports the result to sieb: status, a short error, Claude's final reply, token
-   usage and models, the digests it pulled (primary first) and the checked-out source. It then
+   usage and models, the digests it pulled (primary first), the checked-out source and the settings
+   it used. It then
    asks the fetcher to release the check and deletes its own check directory.
 
 Per image the workspace holds `images/<n>-<tag>/` (`untagged` when sieb knows no tag) with:
@@ -82,6 +86,8 @@ Rules that hold during a run:
   read of the checks, and every 30 seconds.
 - The result is sent up to three times. A 4xx answer other than 408 and 429 is final. The check
   directory is deleted whether or not the result arrived.
+- During a [pause](#claude-limits) the checker polls at least once a minute. A limit it could not
+  report to sieb makes it wait itself, from one minute up to five.
 - Failed claims back off from the poll interval up to five minutes. On SIGTERM the checker stops
   Claude, reports the running check as failed with "worker stopped" and exits.
 - Both containers delete leftovers of earlier checks at start. The fetcher also does so before
@@ -190,7 +196,9 @@ credential), and have to be verified again whenever `CLAUDE_CODE_VERSION` change
 
 The check token is a token of the requester with the scope to propose. It reaches only the
 finding of the check, its CVE and its image, expires 10 minutes after the check timeout and is
-deleted when the check ends, see [Auto-check tokens](mcp.md#auto-check-tokens).
+deleted when the check ends, see [Auto-check tokens](mcp.md#auto-check-tokens). sieb checks it again in
+the transaction that files a proposal, so a request that began before the check ended files nothing
+after it.
 
 Mounting secrets as files (the `_FILE` variables) keeps them out of `/proc/<pid>/environ`. It
 does not protect them from a process of the same user that reads memory, see
@@ -292,11 +300,145 @@ Isolating Bash needs bubblewrap and unprivileged user namespaces, which containe
 under their default seccomp profile. The few binary tools a triage needs run behind the inspect
 server instead, which checks every argument.
 
+## Claude limits
+
+The checker decides from the error result of the Claude Code CLI whether a limit ended the run. It
+reads the result only when `is_error` is `true` and the `subtype` is `success`, the shape of a turn
+that an API error ended. Its text is then written by the CLI or the API. Claude's reply in a result
+without that flag is never read, so text Claude quotes from an image or a page, or is talked into
+writing, cannot pause the queue.
+
+| Result | Meaning |
+| --- | --- |
+| `api_error` is `usage_limit_reached` or `api_error_status` is 429, and the text refuses the request itself | No limit, the check fails |
+| `api_error` is `usage_limit_reached` | A limit of the plan. The text names it (`session`, `weekly`, `opus`, `sonnet`, `fable`, else `usage`) and the reset time |
+| Another `api_error` | No limit |
+| `api_error_status` 429 without `api_error` | The rate limit of an API key or a throttle of the API (`rate_limit`) |
+| `api_error_status` 529, or the text of repeated 529 errors | `overloaded` |
+| Neither field, and the text starts like a plan limit | The plan limit |
+
+A text refuses the request itself when it names long context or 1M context, the context window, length,
+size or limit, the input, request or prompt tokens (such as a rate limit of input tokens per minute,
+which the text says this request would exceed), an input, prompt, request, message, image or document
+that is too long or large, or asks to reduce it. A later try meets the same refusal. A text that starts
+like a plan limit or names a rate of requests or output tokens stays a limit, whatever follows. The check fails with Claude's error and nothing pauses.
+
+Without a readable reset time, a text about credits, spend, a budget, switched off access or an admin
+is no limit: nothing resets it. 401, 403 and 400 errors never count.
+
+The reset time is read as epoch, ISO time, date, weekday or time of day, in the zone the text names,
+else in UTC. A time that has passed, is more than 8 days ahead (6 hours for `session`) or passed less
+than 10 minutes ago without a date is dropped. sieb checks the first two again (8 days for every
+limit). The patterns live in `src/checker/claude/limitPatterns.ts` and `resetDates.ts`.
+
+The checker logs the raw error of every recognised limit once per run, and of an error that resembles
+one, at most 500 characters without control characters: search its log for `raw error`.
+
+On a `limited` result sieb, in one transaction:
+
+1. Puts the check back to `queued` with its id, deletes its token, and clears its start, phase, tier
+   and settings. A run whose token had filed a proposal ends `done` with it instead, a second run would
+   file another. A check whose returns are used up ends `failed` instead.
+2. Records the limit: time, check, limit, reset time, end of the pause, the tier, and what the stopped
+   run used. The token id stays with the record, so it is not handed out again.
+
+Claims answer nothing until the recorded end: the reset time plus two minutes but at least 10 minutes
+from the report (`MIN_PAUSE_MS`), else 30, 60 and then 120 minutes for limits without a reset time in a
+row. A check that ends done starts over at 30. A result for a check that no longer runs, for example a
+cancelled one, changes nothing, and neither does a result that names another `attempt` than the running
+one.
+
+The limits of a check are constants in `src/core/usageLimit.ts`:
+
+| Constant | Value | Rule |
+| --- | --- | --- |
+| `KEPT_PLACE_RETURNS` | 2 | Returns that leave a check its place. The queue is ordered by the returns beyond them, then by id, for the claim and for the positions the API answers (`src/server/db/queueOrder.ts`) |
+| `MAX_LIMIT_RETURNS` | 10 | Returns after which the next limit fails the check |
+| `MAX_SHARED_LIMIT_RETURNS` | 50 | The same while the limit is shared: it stopped another check since the last one that ended done. Then it is a limit of the plan rather than the doing of one check |
+| `MAX_READ_LIMIT_HITS` | 5000 | Newest recorded limits the usage endpoint reads. The shortest pause allows 4320 in 30 days, more only when somebody keeps resuming. The counter in `/metrics` counts all |
+
+What an image gains that drives Claude into limits is bounded: it delays the queue by the pauses of the
+returns of its own checks, and **Resume now** ends each of them.
+
+The worker decides the numbers of a result. Run time, tokens, turns and cost are cut to fixed maximums
+(`MAX_CHECK_DURATION_MS` and the `MAX_RUN_` constants in `src/core/checkLimits.ts`) when they arrive and
+again when they are summed.
+
+## Settings of a check
+
+The claim carries the model, the effort and the WebFetch hosts sieb's
+[settings page](../auto-check.md#settings) sets, read in the transaction that starts the check. Model
+and effort are the ones of the [tier](../auto-check.md#model-and-effort-by-risk) of the finding at that
+moment, each inherited from Default where the tier leaves it open, or the escalation pair for an
+escalated check. The tier itself is stored with the check and never sent to the worker. A later change
+does not reach a running check. For each value sieb leaves open, and for a claim without
+settings, the worker uses its environment:
+
+| Value | Set in sieb | Left open in sieb |
+| --- | --- | --- |
+| Model | Passed as `--model` | `SIEB_CHECKER_MODEL`, else the account default |
+| Effort | Passed as `--effort` | `SIEB_CHECKER_EFFORT`, else Claude Code's default |
+| Web hosts | Exactly the hosts of the claim, an empty list allows none | `SIEB_CHECKER_WEB_DOMAINS`, else the built-in list |
+
+The worker validates the settings again before any value reaches a command line or a permission
+rule, with the same rules as sieb. One invalid value makes it refuse the whole claim: the check fails
+with "invalid claim: settings" and Claude never starts. Settings are exactly the three keys, each with a
+valid value or `null`: a missing, misspelled or further key is invalid too, so a typo never reads as
+"left open". Dropping only the bad host would run a check
+with another list than the one somebody saved, and unnoticed. sieb in turn leaves a stored own host
+out of the claim that its rules refuse, for example after an update that tightened them, so a stored
+list only ever gets narrower. While private access is on, it also leaves out every own host nobody
+confirmed under it.
+
+With its result the worker reports each value it used and who decided it. sieb stores a report only
+when it agrees with the claim: a value sieb sent must come back unchanged and attributed to sieb, and
+every other value attributed to the worker, all of them when sieb sent no settings. A report that does
+not is logged and dropped. Until a report is stored, and for a worker that sends
+none, such as one of an older release that ignores the settings, the check shows what sieb sent as
+not confirmed. Host lists are stored once by hash, with their difference to the built-in list of that
+time. The [check cleanup](../auto-check.md#how-long-checks-are-kept) deletes a list with the last check that ran with it.
+
+## Escalation
+
+When a check ends done, sieb decides in the same transaction whether to queue it once more, see
+[Escalation](../auto-check.md#escalation). The new row names the check it escalates and the one proposal
+it re-checks. Both are set by sieb at that moment, no request can set or change them, and a unique index
+allows one escalated check per check.
+
+What the model was comes from the settings the worker confirmed, under these rules:
+
+- Only a model sieb sent counts. The report must repeat it, else sieb drops the report and the check is
+  unconfirmed. A worker can therefore confirm the model or fail to, but no report makes sieb escalate a
+  check its settings would not escalate.
+- `opus` as a word of its own in an alias or id is Opus: `opus`, `opus[1m]`, `claude-opus-4-1`. `opusplan`
+  is not, it runs another model outside plan mode. `default` and `best` name whatever the account
+  resolves them to and never escalate, like no model at all.
+- The models in the usage report do not count. They also list the small model Claude Code uses for web
+  pages, and a fallback model that answered for a busy one. A check that was sent Opus and fell back does
+  not escalate. One that was sent another model and fell back to Opus escalates, at the cost of one run.
+
+The escalated check runs like any other: same prompt, same token rules, same tools. Its token reaches only
+the proposals it filed itself, so Claude cannot read or name the first one, and no argument of
+`propose_decision` supersedes a proposal of another check. sieb replaces the first proposal itself when the
+escalated check ends done, and only while all of this holds: both proposals are open, each was filed by
+the check the row names, they have the same proposer and target, and the decisions on the target are the
+ones of the time the first was filed. A check that fails or is cancelled after filing replaces nothing.
+
+Accepting the first proposal supersedes other open proposals for the target, but not one its running
+re-check has just filed. That one stays open and shows as outdated, so a stronger verdict is not lost to
+a race.
+
+What a compromised worker or a steered Claude gains stays small. It can file an unsure proposal on purpose
+and cause one more run for each check somebody queued, on a tier that sieb runs on another model than Opus.
+In that run it can replace the one unsure proposal with another one for the same finding. The replaced
+proposal stays readable, linked from the review of the new one through the first check, and nothing takes
+effect without a reviewer.
+
 ## Web access
 
-WebFetch reaches only the hosts of `SIEB_CHECKER_WEB_DOMAINS`. A rule matches its host only.
-`*.example.org` matches every subdomain but not `example.org` itself. Setting the variable
-replaces the default list:
+WebFetch reaches only the hosts of the list in force, see [above](#settings-of-a-check). A rule
+matches its host only. `*.example.org` matches every subdomain but not `example.org` itself. The
+built-in list:
 
 | Purpose | Hosts |
 | --- | --- |
@@ -313,12 +455,46 @@ Claude Code also lets WebFetch reach a built-in set of preapproved documentation
 rule. WebSearch stays on. It runs on Anthropic's side and returns results, which Claude can then
 only open on the hosts above.
 
+### Hosts sieb accepts
+
+The settings page and its API accept a host only when it passes `src/core/webHosts/webHostProblem.ts`,
+which the worker applies to every claim as well:
+
+- A DNS name of lower-case ASCII letters, digits and hyphens, at least two labels, at most 253
+  characters, with an alphabetic top level. No scheme, user, port, path, query or trailing dot.
+- No IP address in any notation: dotted, short, decimal, octal, hexadecimal or IPv6.
+- No name that is internal, reserved or private by convention, or below one: `localhost`, `local`,
+  `localdomain`, `internal`, `intranet`, `lan`, `home`, `corp`, `mail`, `private`, `arpa` (with
+  `home.arpa`), `test`, `example`, `invalid`, `onion`, `alt`, `svc` (with `cluster.local`), `ts.net`
+  and others, and no known DNS service that answers with the address in the name or a loopback address,
+  such as `nip.io` or `1u.ms`. The list is in `src/core/webHosts/refusedHostSuffixes.ts`.
+- No internationalised name and no `xn--` label: look-alike names cannot be told apart by eye in a
+  list people review.
+- At most one leading `*.`, with at least two labels behind it, and not over a registry suffix such
+  as `co.uk` or a known domain where anyone gets a name, such as `github.io` or `amazonaws.com`. The list
+  is in `src/core/webHosts/sharedHostSuffixes.ts`.
+- At most 50 own hosts. A built-in host cannot be added, and a wildcard must not cover a built-in
+  host that is switched off.
+
+The rules look at the name only, and the lists of names are best effort: they catch mistakes and known
+services, not every one of them. Any public name can resolve to a private address, and anyone can
+register another one. The NetworkPolicy is the boundary that stops it. `SIEB_CHECKER_WEB_DOMAINS` belongs to the operator and is checked for the
+syntax of a host and a limit of 200 entries only.
+
+### What the list does not stop
+
 The list narrows exfiltration, it does not close it. A steered Claude can put what it read into
 the path or query of a request to an allowed host, for example a GitHub URL, and whoever operates
 that host or controls content there may see it. It can also put text into search queries. What it
 can read is the workspace, the prompt and sieb's answers for the finding of the check. With
 stored credentials the workspace includes private images and private source code. Shorten the
-list to tighten this, for example to the hosts of your own distro and ecosystems.
+list to tighten this, for example to the hosts of your own distro and ecosystems. Any signed-in user
+can change it in sieb. Each change is logged with its author. While private access is on sieb
+refuses every save after which a check may reach more hosts without an explicit confirmation, which is
+logged as well: a new own host, a built-in host switched on again, and a switch between sieb and the
+worker, whose list sieb does not know. Own hosts saved unconfirmed while private access was off stay out
+of the claims once it is on. MCP and check tokens cannot reach
+the settings, they are no credential for `/api`.
 
 The list is a rule inside Claude Code, not a network boundary. The
 [NetworkPolicy](../auto-check.md#set-it-up) is the boundary, and it is required.

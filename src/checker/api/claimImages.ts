@@ -1,4 +1,4 @@
-import type { WorkerClaim, WorkerClaimImage } from '#core/check.ts'
+import type { WorkerClaim, WorkerClaimImage } from '#core/workerProtocol.ts'
 import { MAX_CHECK_IMAGES } from '#core/checkLimits.ts'
 import { isImageDigest, isImageTag } from '#core/checkPrompt.ts'
 import { digestOfRef, isPinnedRef, tagOfRef } from '#checker/workspace/imageRef.ts'

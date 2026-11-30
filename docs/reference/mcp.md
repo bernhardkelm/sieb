@@ -260,7 +260,7 @@ wait at most 3 seconds for it. `get_image` and `search_findings` answer from the
 | Parameter | Type | Meaning |
 | --- | --- | --- |
 | `vulnId`, `package`, `image` | string, 1 to 256 | Exact, or a prefix with a trailing `*`, case-insensitive |
-| `state` | `active`, `fix_planned`, `expired`, `reopened`, `revoked`, `expiring`, `upstream_pending` | `expiring`: active and expiring within 14 days |
+| `state` | `active`, `fix_planned`, `expired`, `reopened`, `revoked`, `expiring`, `needs_action`, `upstream_pending` | `expiring`: active and expiring within 14 days, `needs_action`: not revoked, `fix_planned` not waiting for upstream, `upstream_pending`: not revoked, waiting for upstream |
 | `status` | `not_affected`, `accepted`, `fix_planned` | |
 | `limit` | integer, 1 to 100, default 50 | |
 
@@ -437,6 +437,11 @@ A refused input answers a tool error of the form
 `invalid proposal, fix and retry: <field>: <hint>; ...`. Each problem names its field and either a
 hint or the error code (`required`, `not_allowed`, `invalid`).
 
+A call whose token ended while its body was on the way answers a tool error that starts with
+`nothing was filed`. sieb checks the access again in the transaction that files the proposal: a personal
+token still has to exist, unrevoked and unexpired, with the scope to propose, an Auto-check has to run
+with that very token, and an OAuth access token must not have expired.
+
 | Limit | Value |
 | --- | --- |
 | Valid `propose_decision` calls | 30 per hour and sieb user, across all of the user's tokens and OAuth clients |
@@ -547,7 +552,8 @@ token:
 - The token dialog does not list it, and it cannot be revoked there. Cancel the check instead.
 - It does not count against the 20 live tokens of the user.
 - It does not count as the user's Claude connection.
-- It works only while its check is running. sieb deletes it when the check ends.
+- It works only while its check is running. sieb deletes it when the check ends or a Claude limit returns
+  it to the queue. A call that was already on the way then files nothing.
 
 The token reaches only its check's finding, that finding's CVE and its image:
 
@@ -560,6 +566,9 @@ The token reaches only its check's finding, that finding's CVE and its image:
 | `list_my_proposals` | Only the proposals this check filed |
 | `propose_decision` | Only the check's finding: `findingId`, or `vulnId` with `imageRefs` naming exactly its image; never `all` |
 | `search_findings`, `get_overview` | Not in the tool list |
+
+An [escalated](../auto-check.md#escalation) check has the same access. Its token does not reach the
+proposal it re-checks, and the tools do not say that the check is an escalated one.
 
 Anything else answers a tool error that names what the token reaches. `relatedFindings` of a check
 may list only findings on its own image.

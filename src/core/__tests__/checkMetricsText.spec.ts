@@ -7,11 +7,22 @@ const METRICS: CheckMetrics = {
   finished: { done: 7, failed: 2, cancelled: 1 },
   durationSecondsSum: 812.5,
   durationCount: 9,
+  limitHits: {
+    session: 2,
+    weekly: 0,
+    opus: 0,
+    sonnet: 0,
+    fable: 0,
+    usage: 0,
+    rate_limit: 0,
+    overloaded: 0,
+  },
+  paused: true,
   workerOnline: true,
 }
 
 describe('renderCheckMetrics', () => {
-  it('renders the open gauge, the finished counter, the duration summary and the worker', () => {
+  it('renders the open gauge, the finished counter, the duration summary, the limits, the pause and the worker', () => {
     expect(`${renderCheckMetrics(METRICS).join('\n')}\n`).toBe(
       [
         '# HELP sieb_checks_open Auto-checks waiting or running, by state.',
@@ -27,6 +38,19 @@ describe('renderCheckMetrics', () => {
         '# TYPE sieb_check_duration_seconds summary',
         'sieb_check_duration_seconds_sum 812.5',
         'sieb_check_duration_seconds_count 9',
+        '# HELP sieb_check_limit_hits_total Claude limits that stopped an Auto-check, by limit.',
+        '# TYPE sieb_check_limit_hits_total counter',
+        'sieb_check_limit_hits_total{limit="session"} 2',
+        'sieb_check_limit_hits_total{limit="weekly"} 0',
+        'sieb_check_limit_hits_total{limit="opus"} 0',
+        'sieb_check_limit_hits_total{limit="sonnet"} 0',
+        'sieb_check_limit_hits_total{limit="fable"} 0',
+        'sieb_check_limit_hits_total{limit="usage"} 0',
+        'sieb_check_limit_hits_total{limit="rate_limit"} 0',
+        'sieb_check_limit_hits_total{limit="overloaded"} 0',
+        '# HELP sieb_checks_paused Whether Auto-checks wait for a Claude limit to reset.',
+        '# TYPE sieb_checks_paused gauge',
+        'sieb_checks_paused 1',
         '# HELP sieb_check_worker_online Whether the Auto-check worker reached sieb within the last 90 seconds.',
         '# TYPE sieb_check_worker_online gauge',
         'sieb_check_worker_online 1',
@@ -41,6 +65,7 @@ describe('renderCheckMetrics', () => {
 
     expect(offline).toContain('sieb_check_worker_online 0')
     expect(off.some((line) => line.includes('sieb_check_worker_online'))).toBe(false)
+    expect(off.some((line) => line.includes('sieb_checks_paused'))).toBe(false)
     expect(off).toContain('sieb_checks_open{state="queued"} 3')
   })
 })

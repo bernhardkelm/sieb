@@ -170,7 +170,7 @@ last set of silenced findings for up to 6 hours. The rules and the full timing t
 | By image | One row per image with its open findings, a risk view |
 | By CVE | One row per CVE with the images it is found in, a triage view |
 | Decisions | Every decision, in tabs by state |
-| Checks | The Auto-check queue and results, listed only while Auto-check is on |
+| Checks | The Auto-check queue and the history of ended checks, listed only while Auto-check is on |
 
 ### By image
 
@@ -187,7 +187,9 @@ with the scope all images.
 
 ### Decisions
 
-The tabs are Active, Expiring, Re-opened, Expired, Fix planned, Waiting for upstream and Revoked.
+The tabs are Active, Expiring, Re-opened, Expired, Fix planned, Needs action, Waiting for upstream
+and Revoked. Needs action lists the planned fixes that do not wait for upstream, so you have to act
+on them. It includes expired and re-opened ones.
 Expand a decision to read its reason and the findings it covers, and to edit, re-confirm or revoke
 it. The search covers CVE, image, reason and author.
 
@@ -221,6 +223,9 @@ decision they are about.
 **Mark as seen** (`s`) removes an expiring decision or a new KEV listing from your Inbox. Seen
 marks are per user, so your colleague still has the item. Proposals and re-opened decisions cannot
 be marked as seen. They leave when somebody handles them.
+
+A proposal of an Auto-check that is unsure can be [re-checked with a stronger model](auto-check.md#escalation).
+Its review says so while that check is open, and the new proposal takes its place in the Inbox.
 
 Check several proposals to accept or reject them together with `a` or `d`. A dialog shows what
 will happen before anything is saved. The filter bar narrows the Inbox by kind, severity, exposure,

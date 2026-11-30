@@ -1,4 +1,5 @@
-import type { WorkerClaim } from '#core/check.ts'
+import type { WorkerClaim } from '#core/workerProtocol.ts'
+import type { ReportedRunSettings } from '#core/checkRunSettings.ts'
 import type { CheckerConfig } from '#checker/checkerConfig.ts'
 import type { PreparedCheck } from '#checker/prepare/prepareTypes.ts'
 import type { WorkspaceImages } from '#checker/workspace/prepareWorkspace.ts'
@@ -37,6 +38,13 @@ export const testConfig = (workdir: string): CheckerConfig => ({
   fetcher: null,
   sharedDir: '/shared',
 })
+
+/** What a check of CLAIM runs with, the values of testConfig */
+export const RUN_SETTINGS: ReportedRunSettings = {
+  model: { value: null, source: 'worker' },
+  effort: { value: null, source: 'worker' },
+  webHosts: { hosts: ['nvd.nist.gov', '*.github.com'], source: 'worker' },
+}
 
 /** The pulled image of CLAIM, resolved from its tag */
 export const PULLED: PulledImage = {

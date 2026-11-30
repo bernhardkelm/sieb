@@ -1,6 +1,6 @@
 import { setTimeout as sleep } from 'node:timers/promises'
 
-import type { WorkerResult } from '#core/check.ts'
+import type { WorkerResult } from '#core/workerProtocol.ts'
 import { errorMessage } from '#core/errorMessage.ts'
 import { WorkerApiError, type WorkerApi } from '#checker/api/workerApi.ts'
 
@@ -31,18 +31,18 @@ const isRetryable = (error: unknown): boolean =>
  * @param {SendDeps} deps - API, log and retry delay
  * @param {number} checkId - Check id
  * @param {WorkerResult} result - Result body
- * @returns {Promise<void>}
+ * @returns {Promise<boolean>} - Whether sieb answered, false after giving up
  */
 export const sendResult = async (
   deps: SendDeps,
   checkId: number,
   result: WorkerResult,
-): Promise<void> => {
+): Promise<boolean> => {
   for (let attempt = 1; attempt <= RESULT_ATTEMPTS; attempt++) {
     try {
       await deps.api.result(checkId, result)
 
-      return
+      return true
     } catch (error) {
       const retry = isRetryable(error) && attempt < RESULT_ATTEMPTS
 
@@ -51,10 +51,12 @@ export const sendResult = async (
           (retry ? '' : ', giving up'),
       )
       if (!retry) {
-        return
+        return false
       }
 
       await sleep((deps.resultRetryMs ?? RESULT_RETRY_MS) * attempt)
     }
   }
+
+  return false
 }

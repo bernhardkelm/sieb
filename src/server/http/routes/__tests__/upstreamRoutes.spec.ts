@@ -94,6 +94,28 @@ describe('upstream routes', () => {
     expect((await requestJson(app, '/api/findings?upstreamPending=maybe')).status).toBe(400)
   })
 
+  it('filters decisions that need action', async () => {
+    const { app, finding, view } = await waitingApp()
+    const { body: own } = await requestJson<DecisionView>(app, '/api/decisions', 'POST', {
+      vulnId: finding.vulnId,
+      scope: 'all',
+      status: 'fix_planned',
+      reason: 'upgrade planned',
+    })
+    const url = '/api/decisions?state=needs_action'
+    const before = await requestJson<DecisionView[]>(app, url)
+
+    await requestJson(app, `/api/decisions/${view.decision.id}`, 'PATCH', {
+      upstreamPending: false,
+      waitingFor: null,
+    })
+    await requestJson(app, `/api/decisions/${own.decision.id}/revoke`, 'POST', {})
+    const after = await requestJson<DecisionView[]>(app, url)
+
+    expect(before.body.map((item) => item.decision.id)).toEqual([own.decision.id])
+    expect(after.body.map((item) => item.decision.id)).toEqual([view.decision.id])
+  })
+
   it('keeps the metrics of a fix_planned decision', async () => {
     const { app, finding } = await waitingApp()
 

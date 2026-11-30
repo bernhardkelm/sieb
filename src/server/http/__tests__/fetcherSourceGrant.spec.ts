@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest'
 
-import type { WorkerClaim } from '#core/check.ts'
+import type { WorkerClaim } from '#core/workerProtocol.ts'
 import type { SourceAnswer } from '#core/privateAccess.ts'
 import { checkFixture, START } from '#server/checks/__tests__/checkFixtures.ts'
 import { queueForUser } from '#server/checks/userCommands.ts'

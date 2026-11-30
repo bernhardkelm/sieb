@@ -21,12 +21,14 @@ import {
   listProposals,
   resolveProposal,
 } from '#server/db/proposalRepository.ts'
+import { holdsProposeAccess } from '#server/db/proposerAccess.ts'
 import { relatedFindingIssues } from '#server/db/relatedFindingIssues.ts'
 import { readImageAccessSources } from '#server/visibility/imageAccessSources.ts'
 
 export interface CreateProposalContext {
   proposer: ProposalProposer
   checkId?: number | null // Auto-check whose token files it, null or absent for every other caller
+  authExpiresAt?: number | null // end of the OAuth access token in epoch seconds, required for an OAuth caller
   publicRegistries: readonly string[]
   credentialVault?: CredentialVault | null // vault of usable credentials for the visibility snapshot, null while private access is off
   now: Date
@@ -50,7 +52,8 @@ const findReplaced = (
   ) ?? null
 
 /**
- * Files a proposal. Every target image needs an open finding of the vulnerability, scope all at
+ * Files a proposal. Refused once the access of the proposer ended, see holdsProposeAccess. Every
+ * target image needs an open finding of the vulnerability, scope all at
  * least one. The proposal records the source access of its images and the decisions governing
  * its targets and replaces the open proposal of the same origin for the same target, see
  * findReplaced. A user's own proposal is refused once they hold MAX_OPEN_PROPOSALS others; an
@@ -68,12 +71,17 @@ export const createProposal = (
   {
     proposer,
     checkId = null,
+    authExpiresAt = null,
     publicRegistries,
     credentialVault = null,
     now,
   }: CreateProposalContext,
 ): CreateProposalResult =>
   inTransaction(db, () => {
+    if (!holdsProposeAccess(db, { proposer, checkId, authExpiresAt }, now)) {
+      return { ok: false, error: 'access_ended' }
+    }
+
     const open = new Map(
       listFindingsByVuln(db, input.vulnId)
         .filter((finding) => finding.resolvedAt === null)

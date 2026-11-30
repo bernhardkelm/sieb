@@ -10,18 +10,19 @@ const HEADER_NAME_PATTERN = /^[A-Za-z0-9!#$%&'*+.^_`|~-]+$/
 const REGISTRY_PATTERN = /^[a-z0-9]([a-z0-9.-]*[a-z0-9])?(:\d{1,5})?$/
 
 /**
- * Parses an integer between 1 and max.
+ * Parses an integer between min and max.
  * @param {string} value - Raw, non-empty value
  * @param {string} name - Variable name for the error message
  * @param {number} max - Largest allowed value
+ * @param {number} min - Smallest allowed value
  * @returns {number} - Parsed integer
- * @throws {Error} - When the value is not an integer between 1 and max
+ * @throws {Error} - When the value is not an integer between min and max
  */
-export const parseIntUpTo = (value: string, name: string, max: number): number => {
+export const parseIntUpTo = (value: string, name: string, max: number, min = 1): number => {
   const parsed = Number(value)
 
-  if (!Number.isInteger(parsed) || parsed < 1 || parsed > max) {
-    throw new Error(`${name} must be an integer between 1 and ${max}, got "${value}"`)
+  if (!Number.isInteger(parsed) || parsed < min || parsed > max) {
+    throw new Error(`${name} must be an integer between ${min} and ${max}, got "${value}"`)
   }
 
   return parsed
@@ -33,15 +34,17 @@ export const parseIntUpTo = (value: string, name: string, max: number): number =
  * @param {string} name - Variable name for the error message
  * @param {number} fallback - Value when unset or empty
  * @param {number} max - Largest allowed value
+ * @param {number} min - Smallest allowed value
  * @returns {number} - Parsed integer
- * @throws {Error} - When the value is not an integer between 1 and max
+ * @throws {Error} - When the value is not an integer between min and max
  */
 export const parsePositiveInt = (
   value: string | undefined,
   name: string,
   fallback: number,
   max: number,
-): number => parseIntUpTo(value || String(fallback), name, max)
+  min = 1,
+): number => parseIntUpTo(value || String(fallback), name, max, min)
 
 /**
  * Validates the URL of the CISA KEV feed or a mirror of it.

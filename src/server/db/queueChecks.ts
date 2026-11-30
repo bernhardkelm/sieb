@@ -1,6 +1,6 @@
 import type { DatabaseSync } from 'node:sqlite'
 
-import type { CheckSkip, CheckSkipReason } from '#core/check.ts'
+import type { CheckSkip, CheckSkipReason } from '#core/checkQueueing.ts'
 import { eligibilityFactsOf, findingCheckBlocker } from '#core/checkEligibility.ts'
 import { MAX_OPEN_CHECKS } from '#core/checkLimits.ts'
 import type { CredentialVault } from '#server/credentials/credentialVault.ts'

@@ -12,7 +12,7 @@ import type { StatsResponse } from '#core/statsApiTypes.ts'
 import type { FindingView } from '#core/findingView.ts'
 import { buildProposalInput, PROPOSER } from '#core/__tests__/proposalBuilders.ts'
 import { DEFAULT_PUBLIC_REGISTRIES } from '#core/registryHost.ts'
-import { createProposal } from '#server/db/createProposal.ts'
+import { fileProposal } from '#server/db/__tests__/fileProposal.ts'
 import type { AppEnv } from '#server/http/AppEnv.ts'
 import {
   requestJson,
@@ -37,7 +37,7 @@ const appWithInconclusive = async (): Promise<{
     throw new Error('inbox is empty')
   }
 
-  const result = createProposal(
+  const result = fileProposal(
     deps.db,
     buildProposalInput({
       vulnId: finding.vulnId,

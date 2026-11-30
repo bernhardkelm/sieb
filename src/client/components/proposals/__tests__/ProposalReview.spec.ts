@@ -2,7 +2,7 @@ import { flushPromises, type VueWrapper } from '@vue/test-utils'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import type { ProposalDetail } from '#core/proposalApiTypes.ts'
-import { mountWithProviders } from '@/__tests__/mountWithProviders'
+import { mountOnAppRoutes } from '@/__tests__/mountOnAppRoutes'
 import {
   buildDecisionView,
   buildImageFacts,
@@ -29,7 +29,9 @@ let wrapper: VueWrapper | null = null
  */
 const review = async (detail: ProposalDetail): Promise<HTMLElement> => {
   vi.mocked(fetchProposalDetail).mockResolvedValue(detail)
-  wrapper = mountWithProviders(ProposalReview, { proposalId: detail.proposal.id })
+  wrapper = (
+    await mountOnAppRoutes(ProposalReview, { proposalId: detail.proposal.id }, '/inbox/proposals/7')
+  ).wrapper
   await flushPromises()
   return wrapper.get<HTMLElement>('.proposal-review').element
 }
@@ -164,7 +166,8 @@ describe('ProposalReview', () => {
     const { ApiError } = await import('@/api/ApiError')
 
     vi.mocked(fetchProposalDetail).mockRejectedValue(new ApiError(404, { error: 'not_found' }, 'x'))
-    wrapper = mountWithProviders(ProposalReview, { proposalId: 99 })
+    wrapper = (await mountOnAppRoutes(ProposalReview, { proposalId: 99 }, '/inbox/proposals/7'))
+      .wrapper
     await flushPromises()
 
     expect(wrapper.text()).toContain('This proposal does not exist.')

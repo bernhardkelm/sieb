@@ -1,7 +1,7 @@
-import type { WorkerClaim } from '#core/check.ts'
+import type { WorkerClaim } from '#core/workerProtocol.ts'
+import type { ReportedRunSettings } from '#core/checkRunSettings.ts'
 import type { ClaudeCredential } from '#checker/checkerConfig.ts'
 import { allowRules, MCP_SERVER_NAME } from '#checker/claude/claudeSettings.ts'
-import type { ClaudeEffort } from '#checker/config/claudeEffort.ts'
 import { INSPECT_SERVER_NAME } from '#checker/inspect/createInspectServer.ts'
 import { INSPECT_ENTRY } from '#checker/inspect/inspectEntry.ts'
 import { INPUT_FD } from '#checker/process/processRunner.ts'
@@ -63,18 +63,14 @@ export const mcpConfig = (
  * @param {string} prompt - Full prompt
  * @param {CheckLayout} layout - Check paths
  * @param {number} maxTurns - Turn limit of the check
- * @param {string[]} webDomains - Hosts WebFetch may reach
- * @param {string | null} model - Model alias or id for --model, null keeps the account default
- * @param {ClaudeEffort | null} effort - Level for --effort, null keeps Claude Code's default
+ * @param {ReportedRunSettings} settings - Hosts WebFetch may reach, model and effort, null values keep the defaults of the account and Claude Code
  * @returns {string[]} - Arguments after the claude binary
  */
 export const claudeArgs = (
   prompt: string,
   layout: CheckLayout,
   maxTurns: number,
-  webDomains: string[],
-  model: string | null = null,
-  effort: ClaudeEffort | null = null,
+  { model, effort, webHosts }: ReportedRunSettings,
 ): string[] => [
   '-p',
   // a leading dash would be parsed as an option
@@ -93,11 +89,11 @@ export const claudeArgs = (
   '--tools',
   CLAUDE_TOOLS.join(','),
   '--allowedTools',
-  allowRules(webDomains).join(','),
+  allowRules(webHosts.hosts).join(','),
   '--disable-slash-commands',
   '--no-session-persistence',
-  ...(model === null ? [] : ['--model', model]),
-  ...(effort === null ? [] : ['--effort', effort]),
+  ...(model.value === null ? [] : ['--model', model.value]),
+  ...(effort.value === null ? [] : ['--effort', effort.value]),
 ]
 
 /**

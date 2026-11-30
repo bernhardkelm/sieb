@@ -6,6 +6,8 @@ export const ROUTE_NAMES = {
   CVES: 'cves',
   DECISIONS: 'decisions',
   CHECKS: 'checks',
+  CHECK: 'check',
+  CHECK_SETTINGS: 'checkSettings',
   ACCESS: 'access',
 } as const
 
@@ -22,3 +24,4 @@ export const SORT_QUERY = 'sort' // sorted column of a list view, absent for the
 export const SORT_DIRECTION_QUERY = 'dir' // direction of the sorted column, asc or desc
 export const INBOX_ITEM_QUERY = 'item' // Inbox item key the cursor starts on, dropped once applied
 export const PROPOSAL_PARAM = 'proposalId' // path param of the proposal review panel in the Inbox
+export const CHECK_PARAM = 'checkId' // path param of the check panel on the Checks page

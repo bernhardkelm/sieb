@@ -11,7 +11,7 @@ import type { ProposalInput } from '#core/proposalRecord.ts'
 import { DEFAULT_PUBLIC_REGISTRIES } from '#core/registryHost.ts'
 import { acceptProposal } from '#server/db/acceptProposal.ts'
 import { createDecision } from '#server/db/createDecision.ts'
-import { createProposal } from '#server/db/createProposal.ts'
+import { fileProposal } from '#server/db/__tests__/fileProposal.ts'
 import { listDecisionEvents } from '#server/db/decisionEventRepository.ts'
 import { findCurrentDecision, getDecision } from '#server/db/decisionRepository.ts'
 import { getProposal } from '#server/db/proposalRepository.ts'
@@ -34,7 +34,7 @@ const propose = (
   overrides: Partial<ProposalInput> = {},
   proposedBy = 'dev',
 ): number => {
-  const result = createProposal(db, buildProposalInput(overrides), {
+  const result = fileProposal(db, buildProposalInput(overrides), {
     proposer: { ...PROPOSER, proposedBy },
     publicRegistries: DEFAULT_PUBLIC_REGISTRIES,
     now: NOW,
@@ -100,14 +100,14 @@ describe('createProposal', () => {
     const context = { proposer: PROPOSER, publicRegistries: [], now: NOW }
 
     expect(
-      createProposal(
+      fileProposal(
         db,
         buildProposalInput({ vulnId: 'CVE-2025-2000', imageRefs: [REDIS] }),
         context,
       ),
     ).toEqual({ ok: false, error: 'unknown_finding', imageRefs: [REDIS] })
     expect(
-      createProposal(
+      fileProposal(
         db,
         buildProposalInput({ vulnId: 'CVE-9', scope: 'all', imageRefs: null }),
         context,
@@ -120,7 +120,7 @@ describe('createProposal', () => {
     const first = propose(db)
     const other = propose(db, {}, 'bob')
     const wider = propose(db, { imageRefs: [NGINX, REDIS] })
-    const result = createProposal(
+    const result = fileProposal(
       db,
       buildProposalInput({ verdict: 'accepted', justification: null }),
       {

@@ -62,7 +62,7 @@ export const createPersonalTokenVerifier =
 
     touchToken(db, stored, now)
 
-    const extra: Omit<McpCaller, 'scopes'> = {
+    const extra: Omit<McpCaller, 'scopes' | 'expiresAt'> = {
       actor: stored.owner,
       via: 'token',
       tokenId: stored.id,

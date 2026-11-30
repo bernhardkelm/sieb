@@ -17,6 +17,7 @@ import type {
   ProposalImageAccess,
   ProposalVia,
 } from '#core/proposalRecord.ts'
+import { proposalCheckOf } from '#server/db/proposalCheck.ts'
 
 export interface ProposalRow {
   id: number
@@ -44,6 +45,8 @@ export interface ProposalRow {
   token_id: number | null
   client_label: string
   client_kind: string | null
+  check_id: number | null
+  check_facts: string | null // JSON of CheckFacts, null once the check was deleted
   agent: string | null
   basis_decisions: string
   state: string
@@ -127,6 +130,7 @@ export const toProposal = (row: ProposalRow): Proposal => ({
   tokenId: row.token_id,
   clientLabel: row.client_label,
   clientKind: storedClientKind(row.client_kind),
+  check: proposalCheckOf(row.check_id, row.check_facts),
   basisDecisions: parsed<ProposalDecisionRef[]>(row.basis_decisions),
   state: row.state as ProposalState,
   resolution: row.resolution as ProposalResolution | null,

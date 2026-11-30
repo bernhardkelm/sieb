@@ -1,4 +1,4 @@
-import type { WorkerClaimImage } from '#core/check.ts'
+import type { WorkerClaimImage } from '#core/workerProtocol.ts'
 
 /** Hosting providers sieb stores read credentials for */
 export const ACCESS_PROVIDERS = ['github', 'gitlab', 'dockerhub'] as const

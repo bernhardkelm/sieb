@@ -49,6 +49,7 @@ export const startChecks = ({
     publicRegistries: config.publicRegistries,
     publicUrl: config.publicUrl,
     config: config.checks,
+    retentionDays: config.checkRetentionDays,
     vault,
     pullProber,
   })

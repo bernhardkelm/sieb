@@ -1,10 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
-import {
-  describeSeverityMix,
-  formatShare,
-  severitySegments,
-} from '@/components/overview/severityMix'
+import { describeSeverityMix, severitySegments } from '@/components/overview/severityMix'
+import { formatShare } from '@/format/share'
 
 describe('severitySegments', () => {
   it('lists non-empty severities in order with their share', () => {

@@ -1,10 +1,12 @@
 import { flushPromises, mount, type VueWrapper } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { createMemoryHistory, createRouter } from 'vue-router'
 
 import { logout } from '@/api/authApi'
 import { createToken, fetchMcpInfo, fetchTokens, revokeToken } from '@/api/tokensApi'
 import UserMenu from '@/components/layout/UserMenu.vue'
+import { ROUTE_NAMES } from '@/router/routeNames'
 import { useMcpStore } from '@/stores/mcpStore'
 import { useMeStore } from '@/stores/meStore'
 
@@ -23,9 +25,14 @@ let wrapper: VueWrapper | null = null
  * Mounts the menu with the given auth mode and MCP state.
  * @param {'header' | 'oidc'} authMode - Reported auth mode
  * @param {boolean} mcpEnabled - Whether the Claude integration is on
+ * @param {boolean} checksEnabled - Whether Auto-check is on
  * @returns {Promise<VueWrapper>} - Mounted wrapper
  */
-const mountMenu = async (authMode: 'header' | 'oidc', mcpEnabled: boolean): Promise<VueWrapper> => {
+const mountMenu = async (
+  authMode: 'header' | 'oidc',
+  mcpEnabled: boolean,
+  checksEnabled = false,
+): Promise<VueWrapper> => {
   const pinia = createPinia()
   setActivePinia(pinia)
   vi.mocked(fetchMcpInfo).mockResolvedValue({
@@ -33,12 +40,21 @@ const mountMenu = async (authMode: 'header' | 'oidc', mcpEnabled: boolean): Prom
     mcpUrl: null,
     oauth: false,
     claude: null,
+    checksEnabled,
   })
   const me = useMeStore()
   me.username = 'alice'
   me.authMode = authMode
   await useMcpStore().load()
-  wrapper = mount(UserMenu, { global: { plugins: [pinia] }, attachTo: document.body })
+  const router = createRouter({
+    history: createMemoryHistory(),
+    routes: [ROUTE_NAMES.ACCESS, ROUTE_NAMES.CHECK_SETTINGS].map((name) => ({
+      path: `/${name}`,
+      name,
+      component: { render: () => null },
+    })),
+  })
+  wrapper = mount(UserMenu, { global: { plugins: [pinia, router] }, attachTo: document.body })
 
   return wrapper
 }
@@ -85,6 +101,12 @@ describe('UserMenu', () => {
     const menu = await mountMenu(mode, mcp)
 
     expect(await openItems(menu)).toEqual(expected)
+  })
+
+  it('lists Access and the Auto-check settings while Auto-check is on', async () => {
+    const menu = await mountMenu('header', true, true)
+
+    expect(await openItems(menu)).toEqual(['Access', 'Auto-check settings', 'API tokens…'])
   })
 
   it('logs out and navigates to the returned redirect', async () => {

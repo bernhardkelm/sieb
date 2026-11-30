@@ -1,8 +1,10 @@
-import type { WorkerClaim, WorkerResult } from '#core/check.ts'
+import type { WorkerClaim, WorkerResult } from '#core/workerProtocol.ts'
+import type { ReportedRunSettings } from '#core/checkRunSettings.ts'
 import type { CheckerConfig } from '#checker/checkerConfig.ts'
 import { CheckFailure } from '#checker/CheckFailure.ts'
 import { claudeArgs, claudeEnv } from '#checker/claude/claudeInvocation.ts'
-import { claudeResult } from '#checker/claude/claudeOutput.ts'
+import { claudeResult, parseClaudeOutput } from '#checker/claude/claudeOutput.ts'
+import { limitLogLine } from '#checker/claude/usageLimit.ts'
 import { workspacePrompt } from '#checker/claude/workspacePrompt.ts'
 import type { PreparedCheck } from '#checker/prepare/prepareTypes.ts'
 import type { ProcessRunner } from '#checker/process/processRunner.ts'
@@ -15,7 +17,9 @@ const STDOUT_MAX_BYTES = 8 * 1024 * 1024
 export interface ClaudeRunContext {
   runner: ProcessRunner
   config: CheckerConfig
+  settings: ReportedRunSettings
   signal: AbortSignal
+  log: (line: string) => void
   timeoutMs: number
 }
 
@@ -25,8 +29,8 @@ export interface ClaudeRunContext {
  * @param {WorkerClaim} claim - Claimed check
  * @param {PreparedCheck} prepared - Prepared and skipped images and the source, named in the prompt
  * @param {CheckLayout} layout - Prepared check paths
- * @param {ClaudeRunContext} context - Runner, config, abort signal and time left
- * @returns {Promise<Omit<WorkerResult, 'durationMs'>>} - Status, error, usage and reply
+ * @param {ClaudeRunContext} context - Runner, config, run settings, abort signal, log and time left
+ * @returns {Promise<Omit<WorkerResult, 'durationMs'>>} - Status, error, usage and reply, or the limit that stopped the run
  * @throws {CheckFailure} - When the run was aborted
  */
 export const runClaude = async (
@@ -41,14 +45,7 @@ export const runClaude = async (
     context.runner,
     {
       command: 'claude',
-      args: claudeArgs(
-        prompt,
-        layout,
-        claim.maxTurns,
-        config.webDomains,
-        config.model,
-        config.effort,
-      ),
+      args: claudeArgs(prompt, layout, claim.maxTurns, context.settings),
       cwd: layout.workspace,
       env: claudeEnv(config.credential.kind, config.path, layout),
       stdin: 'ignore',
@@ -61,5 +58,16 @@ export const runClaude = async (
     throw new CheckFailure('Claude aborted')
   }
 
-  return claudeResult(run, claim.timeoutSeconds)
+  const output = parseClaudeOutput(run.stdout)
+  const result = claudeResult(run, output, claim.timeoutSeconds, new Date())
+  const line =
+    result.status === 'done'
+      ? null
+      : limitLogLine(claim.checkId, output, run.stderr, result.limit ?? null)
+
+  if (line !== null) {
+    context.log(line)
+  }
+
+  return result
 }

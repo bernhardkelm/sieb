@@ -1,7 +1,7 @@
 import { mkdir, readdir, readFile, symlink, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 
-import type { WorkerClaimImage } from '#core/check.ts'
+import type { WorkerClaimImage } from '#core/workerProtocol.ts'
 import type { FetchAccess, SourceAnswer, SourceRequest } from '#core/privateAccess.ts'
 import type { Behaviour } from '#checker/__tests__/fakeRunner.ts'
 import type { FetcherApi } from '#checker/fetcher/fetcherApi.ts'

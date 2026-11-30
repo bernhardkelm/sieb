@@ -8,6 +8,7 @@ import type { RouteDeps } from '#server/http/RouteDeps.ts'
 import { createBulkDecisionRoutes } from '#server/http/routes/bulkDecisionRoutes.ts'
 import { createBulkProposalRoutes } from '#server/http/routes/bulkProposalRoutes.ts'
 import { createCheckRoutes, createChecksDisabledRoutes } from '#server/http/routes/checkRoutes.ts'
+import { createCheckSettingsRoutes } from '#server/http/routes/checkSettingsRoutes.ts'
 import {
   createCredentialRoutes,
   type CredentialSetup,
@@ -110,6 +111,7 @@ export const useApiRoutes = (
     '/api/checks',
     checks === null ? createChecksDisabledRoutes() : createCheckRoutes(checks),
   )
+  app.route('/api/check-settings', createCheckSettingsRoutes(checks))
   app.route(
     '/api/credentials',
     createCredentialRoutes({

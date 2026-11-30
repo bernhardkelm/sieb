@@ -1,0 +1,70 @@
+.vuln-id,
+.requester {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.vuln-id {
+  font-family: var(--font-mono);
+  font-size: var(--font-size-sm);
+}
+
+.image {
+  display: block;
+  min-width: 0;
+}
+
+.tier,
+.requester,
+.ended,
+.duration {
+  color: var(--color-text-muted);
+  font-size: var(--font-size-sm);
+}
+
+.duration {
+  font-variant-numeric: tabular-nums;
+}
+
+.action {
+  display: flex;
+  justify-content: flex-end;
+}
+
+.action :deep(.retry-check) {
+  height: var(--chip-height);
+}
+
+@container (max-width: 900px) {
+  .optional {
+    display: none;
+  }
+}
+
+/* two lines: state, CVE and age above, image and outcome below, Retry stays in the detail view */
+@container (max-width: 640px) {
+  .action {
+    display: none;
+  }
+
+  .vuln-id {
+    flex: 1 1 0;
+    min-width: var(--row-key-min);
+  }
+
+  .image,
+  .outcome {
+    order: 2;
+  }
+
+  .image {
+    flex: 0 1 auto;
+    max-width: 40%;
+    font-size: var(--font-size-sm);
+  }
+
+  .outcome {
+    flex: 1 1 0;
+  }
+}

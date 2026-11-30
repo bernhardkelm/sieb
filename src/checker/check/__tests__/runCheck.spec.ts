@@ -7,7 +7,7 @@ import { performance } from 'node:perf_hooks'
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-import type { WorkerClaim, WorkerHeartbeat, WorkerResult } from '#core/check.ts'
+import type { WorkerClaim, WorkerHeartbeat, WorkerResult } from '#core/workerProtocol.ts'
 import { CLAIM, PULLED, testConfig } from '#checker/__tests__/checkFixtures.ts'
 import { createFakeRunner, toolBehaviour, type Behaviour } from '#checker/__tests__/fakeRunner.ts'
 import type { WorkerApi } from '#checker/api/workerApi.ts'
@@ -57,7 +57,7 @@ describe('runCheck', () => {
       },
     }
     const { runner, spawned } = createFakeRunner(toolBehaviour(options.tools))
-    const result = await runCheck(options.claim ?? CLAIM, {
+    const { result } = await runCheck(options.claim ?? CLAIM, {
       api,
       runner,
       config: testConfig(workdir),
@@ -131,6 +131,32 @@ describe('runCheck', () => {
     const prompt = spawned.find(({ spec }) => spec.command === 'claude')?.spec.args[1] ?? ''
 
     expect(prompt).toContain('- images/2-1.21/: docker.io/library/nginx@')
+  })
+
+  it('runs Claude with the settings of the claim and reports what it used', async () => {
+    const settings = { model: 'opus', effort: 'max' as const, webHosts: ['osv.dev'] }
+    const { result, spawned } = await run({ claim: { ...CLAIM, settings } })
+    const args = spawned.find(({ spec }) => spec.command === 'claude')?.spec.args ?? []
+
+    expect(args.slice(-4)).toEqual(['--model', 'opus', '--effort', 'max'])
+    expect(args[args.indexOf('--allowedTools') + 1]).toBe(
+      'mcp__sieb__*,mcp__inspect__*,WebFetch(domain:osv.dev),WebSearch',
+    )
+    expect(result.settings).toEqual({
+      model: { value: 'opus', source: 'sieb' },
+      effort: { value: 'max', source: 'sieb' },
+      webHosts: { hosts: ['osv.dev'], source: 'sieb' },
+    })
+  })
+
+  it('gives Claude no web host for an empty list and the own list without one', async () => {
+    const settings = { model: null, effort: null, webHosts: [] }
+    const none = await run({ claim: { ...CLAIM, settings } })
+    const own = await run()
+
+    expect(JSON.stringify(none.spawned.at(-1)?.spec.args)).not.toContain('WebFetch(')
+    expect(JSON.stringify(own.spawned.at(-1)?.spec.args)).toContain('WebFetch(domain:nvd.nist.gov)')
+    expect(own.result.settings?.webHosts.source).toBe('worker')
   })
 
   it('hands the Claude credential over on fd 3, never in env or argv', async () => {

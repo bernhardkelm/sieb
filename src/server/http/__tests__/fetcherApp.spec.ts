@@ -1,7 +1,8 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest'
 
-import type { CheckView, ChecksResponse, WorkerClaim } from '#core/check.ts'
+import type { CheckDetail } from '#core/check.ts'
+import type { WorkerClaim } from '#core/workerProtocol.ts'
 import type { FetchAccess, SourceAnswer } from '#core/privateAccess.ts'
 import { checkFixture, PUBLIC_URL } from '#server/checks/__tests__/checkFixtures.ts'
 import { queueForUser } from '#server/checks/userCommands.ts'
@@ -351,10 +352,9 @@ describe('result with source', () => {
       ).status,
     ).toBe(204)
 
-    const checks = await requestJson<ChecksResponse>(main, '/api/checks')
-    const [checked] = checks.body.recent as CheckView[]
+    const checked = await requestJson<CheckDetail>(main, `/api/checks/${checkId}`)
 
-    expect(checked?.source).toEqual({
+    expect(checked.body.source).toEqual({
       repoUrl: 'https://gitlab.example.com/acme/shop.git',
       revision: COMMIT,
       fromLabel: false,
@@ -383,8 +383,6 @@ describe('result with source', () => {
       reply: null,
     })
 
-    expect(
-      (await requestJson<ChecksResponse>(main, '/api/checks')).body.recent[0]?.source,
-    ).toBeNull()
+    expect((await requestJson<CheckDetail>(main, `/api/checks/${checkId}`)).body.source).toBeNull()
   })
 })

@@ -1,9 +1,17 @@
-import type { CheckPhase, CheckView } from '#core/check.ts'
+import type { CheckPhase, CheckState, CheckView } from '#core/check.ts'
 
 export const CHECK_PHASE_LABELS: Record<CheckPhase, string> = {
   preparing: 'preparing',
   investigating: 'investigating',
   reporting: 'reporting',
+}
+
+export const CHECK_STATE_LABELS: Record<CheckState, string> = {
+  queued: 'Queued',
+  running: 'Running',
+  done: 'Done',
+  failed: 'Failed',
+  cancelled: 'Cancelled',
 }
 
 export const NO_FAILURE_REASON = 'The worker gave no reason.'
@@ -78,8 +86,8 @@ export const checkChipHint = (check: CheckView): string => {
       return 'The check was cancelled before it finished'
     case 'done':
       return check.proposalId === null
-        ? 'Claude finished without filing a proposal, the Checks page shows its reply'
-        : 'Claude filed a proposal, open it to review'
+        ? 'Claude finished without filing a proposal, open the check to read its reply'
+        : `Claude filed proposal #${check.proposalId}, open the check for details`
   }
 }
 
@@ -92,3 +100,14 @@ export const cancelConfirmText = (check: CheckView | null): string =>
   check === null
     ? ''
     : `Claude stops investigating ${check.vulnId} on ${check.imageRef} and files nothing.`
+
+/**
+ * Returns why no detail of a check can be shown.
+ * @param {number} id - Check id
+ * @param {number | null} retentionDays - Days an ended check is kept, null while unknown
+ * @returns {string} - Text that names the retention
+ */
+export const checkNotFoundText = (id: number, retentionDays: number | null): string =>
+  retentionDays === null
+    ? `Check #${id} does not exist. Older checks are deleted.`
+    : `Check #${id} does not exist. Checks are deleted ${retentionDays} days after they ended, their proposals stay.`

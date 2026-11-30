@@ -1,13 +1,14 @@
 import { onScopeDispose, watch, type Ref } from 'vue'
 import { isNavigationFailure, NavigationFailureType, useRouter } from 'vue-router'
 
-import { useFindingPanel } from '@/composables/useFindingPanel'
+import type { CursorPanel } from '@/composables/useCursorPanel'
 
 export interface PanelFollowOptions<K> {
+  panel: CursorPanel
   keys: Readonly<Ref<readonly K[]>>
-  /** Finding shown by a row, null for group rows */
-  findingIdOf: (key: K) => number | null
-  keyOfFinding: (id: number) => K
+  /** Entry the panel shows for a row, null for group rows */
+  entryIdOf: (key: K) => number | null
+  keyOfEntry: (id: number) => K
   /** Scrolls the cursor row into view, after the cursor moved to the panel finding */
   reveal?: () => void
 }
@@ -18,30 +19,30 @@ export interface PanelFollow<K> {
 }
 
 /**
- * Couples the side panel and the cursor of a list. While the panel shows the cursor row, or the
+ * Couples a side panel and the cursor of a list. While the panel shows the cursor row, or the
  * cursor moved by key, the panel follows the cursor, so a decided row leaving the list hands
- * panel and cursor to the next row; a finding opened by link puts the cursor on its row once
+ * panel and cursor to the next row; an entry opened by link puts the cursor on its row once
  * listed and scrolls that row into view, and an empty cursor starts on the first row. A
  * cancelled navigation, such as one an unsaved draft kept, puts the cursor back on the panel row.
  * @param {Ref<K | null>} currentKey - Cursor row
- * @param {PanelFollowOptions<K>} options - Rows and their findings
+ * @param {PanelFollowOptions<K>} options - Panel, rows and their entries
  * @returns {PanelFollow<K>} - Hook for key moves
  */
 export const usePanelFollow = <K>(
   currentKey: Ref<K | null>,
   options: PanelFollowOptions<K>,
 ): PanelFollow<K> => {
-  const { findingId, openFinding } = useFindingPanel()
+  const { shownId, open } = options.panel
   const router = useRouter()
   let followOnChange = false
 
   /**
-   * Puts the cursor on the row of the panel finding.
+   * Puts the cursor on the row of the entry the panel shows.
    * @param {readonly K[]} keys - Listed rows
-   * @returns {boolean} - Whether the panel finding is listed
+   * @returns {boolean} - Whether that entry is listed
    */
   const cursorToPanel = (keys: readonly K[]): boolean => {
-    const key = findingId.value === null ? null : options.keyOfFinding(Number(findingId.value))
+    const key = shownId.value === null ? null : options.keyOfEntry(Number(shownId.value))
 
     if (key === null || !keys.includes(key)) {
       return false
@@ -56,14 +57,14 @@ export const usePanelFollow = <K>(
   }
 
   /**
-   * Shows the cursor row in the panel while the panel is open on another finding.
+   * Shows the cursor row in the panel while the panel is open on another entry.
    * @returns {void}
    */
   const followCursor = (): void => {
-    const id = currentKey.value === null ? null : options.findingIdOf(currentKey.value)
+    const id = currentKey.value === null ? null : options.entryIdOf(currentKey.value)
 
-    if (id !== null && findingId.value !== null && findingId.value !== String(id)) {
-      void openFinding(String(id))
+    if (id !== null && shownId.value !== null && shownId.value !== String(id)) {
+      void open(String(id))
     }
   }
 
@@ -82,8 +83,8 @@ export const usePanelFollow = <K>(
   }
 
   watch(currentKey, (key, previous) => {
-    const shown = previous === null ? null : options.findingIdOf(previous)
-    const follow = followOnChange || (shown !== null && findingId.value === String(shown))
+    const shown = previous === null ? null : options.entryIdOf(previous)
+    const follow = followOnChange || (shown !== null && shownId.value === String(shown))
 
     followOnChange = false
 
@@ -93,7 +94,7 @@ export const usePanelFollow = <K>(
   })
 
   watch(
-    [findingId, options.keys],
+    [shownId, options.keys],
     ([, keys]) => {
       if (!cursorToPanel(keys) && currentKey.value === null && keys.length > 0) {
         currentKey.value = keys[0]!

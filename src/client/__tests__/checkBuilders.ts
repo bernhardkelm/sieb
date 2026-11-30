@@ -1,4 +1,4 @@
-import type { CheckView, ChecksResponse } from '#core/check.ts'
+import type { CheckDetail, CheckView, ChecksResponse } from '#core/check.ts'
 
 /**
  * Builds a check with neutral defaults, queued at position 1 for finding 1.
@@ -19,9 +19,36 @@ export const buildCheck = (overrides: Partial<CheckView> = {}): CheckView => ({
   finishedAt: null,
   durationMs: null,
   error: null,
+  cancelReason: null,
+  tier: null,
+  escalates: null,
+  escalatedTo: null,
+  limitReturns: 0,
   proposalId: null,
+  proposalVerdict: null,
+  proposalState: null,
+  ...overrides,
+})
+
+/**
+ * Builds the detail of a done check.
+ * @param {Partial<CheckDetail>} overrides - Fields to set
+ * @returns {CheckDetail} - Detail
+ */
+export const buildCheckDetail = (overrides: Partial<CheckDetail> = {}): CheckDetail => ({
+  ...buildCheck({
+    state: 'done',
+    position: null,
+    startedAt: '2026-06-01T11:01:00.000Z',
+    finishedAt: '2026-06-01T11:03:00.000Z',
+    durationMs: 120_000,
+  }),
+  latest: true,
   usage: null,
   reply: null,
+  pulledImages: [],
+  source: null,
+  settings: null,
   ...overrides,
 })
 
@@ -33,8 +60,10 @@ export const buildCheck = (overrides: Partial<CheckView> = {}): CheckView => ({
 export const buildChecksResponse = (overrides: Partial<ChecksResponse> = {}): ChecksResponse => ({
   enabled: true,
   workerOnline: true,
+  pause: null,
   running: null,
   queued: [],
   recent: [],
+  retentionDays: 180,
   ...overrides,
 })

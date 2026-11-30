@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-import type { WorkerClaim } from '#core/check.ts'
+import type { WorkerClaim } from '#core/workerProtocol.ts'
 import { checkFixture, PUBLIC_URL, START } from '#server/checks/__tests__/checkFixtures.ts'
 import { cancelForUser, queueForUser } from '#server/checks/userCommands.ts'
 import { testAppDeps } from '#server/http/__tests__/appFixtures.ts'

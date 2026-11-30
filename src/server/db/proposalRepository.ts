@@ -2,12 +2,20 @@ import type { DatabaseSync, SQLInputValue } from 'node:sqlite'
 
 import type { ProposalResolution, ProposalState } from '#core/proposal.ts'
 import { proposalTargetKey, type Proposal } from '#core/proposalRecord.ts'
+import { CHECK_FACTS_SQL } from '#server/db/proposalCheck.ts'
 import { toProposal, type ProposalRow } from '#server/db/proposalRows.ts'
 
 /** Proposal as filed, before it has an id or a resolution */
 export type NewProposal = Omit<
   Proposal,
-  'id' | 'state' | 'resolution' | 'resolutionNote' | 'decisionIds' | 'resolvedAt' | 'resolvedBy'
+  | 'id'
+  | 'check'
+  | 'state'
+  | 'resolution'
+  | 'resolutionNote'
+  | 'decisionIds'
+  | 'resolvedAt'
+  | 'resolvedBy'
 >
 
 export interface ProposalListFilter {
@@ -26,6 +34,8 @@ export interface ProposalResolutionWrite {
   by: string
 }
 
+const SELECT_PROPOSAL = `SELECT p.*, ${CHECK_FACTS_SQL} AS check_facts FROM decision_proposals p`
+
 /**
  * Stringifies a nullable JSON column value.
  * @param {unknown} value - Value
@@ -41,9 +51,7 @@ const jsonOrNull = (value: unknown): string | null =>
  * @returns {Proposal | null} - Proposal, null when unknown
  */
 export const getProposal = (db: DatabaseSync, id: number): Proposal | null => {
-  const row = db.prepare('SELECT * FROM decision_proposals WHERE id = ?').get(id) as
-    | ProposalRow
-    | undefined
+  const row = db.prepare(`${SELECT_PROPOSAL} WHERE id = ?`).get(id) as ProposalRow | undefined
 
   return row ? toProposal(row) : null
 }
@@ -77,7 +85,7 @@ export const listProposals = (db: DatabaseSync, filter: ProposalListFilter = {})
 
   const where = conditions.length > 0 ? `WHERE ${conditions.join(' AND ')}` : ''
   const rows = db
-    .prepare(`SELECT * FROM decision_proposals ${where} ORDER BY id DESC`)
+    .prepare(`${SELECT_PROPOSAL} ${where} ORDER BY id DESC`)
     .all(...values) as unknown as ProposalRow[]
 
   return rows.map(toProposal)

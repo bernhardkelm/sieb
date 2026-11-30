@@ -1,6 +1,12 @@
 import { describe, expect, it } from 'vitest'
 
 import {
+  MAX_CHECK_DURATION_MS,
+  MAX_RUN_COST_USD,
+  MAX_RUN_TOKENS,
+  MAX_RUN_TURNS,
+} from '#core/checkLimits.ts'
+import {
   validateCheckCreate,
   validateHeartbeat,
   validateWorkerResult,
@@ -122,6 +128,35 @@ describe('validateWorkerResult', () => {
     expect(validateWorkerResult({ ...RESULT, usage })).toMatchObject({ value: { usage } })
     expect(validateWorkerResult({ ...RESULT, usage: { ...usage, models: 'opus' } })).toMatchObject({
       ok: true,
+    })
+  })
+
+  it('cuts the duration and the usage to their caps', () => {
+    const huge = Number.MAX_SAFE_INTEGER
+    const usage = {
+      inputTokens: huge,
+      outputTokens: huge,
+      cacheReadTokens: huge,
+      cacheCreationTokens: huge,
+      costUsd: Number.MAX_VALUE,
+      turns: huge,
+    }
+
+    expect(validateWorkerResult({ ...RESULT, durationMs: huge, usage })).toMatchObject({
+      value: {
+        durationMs: MAX_CHECK_DURATION_MS,
+        usage: {
+          inputTokens: MAX_RUN_TOKENS,
+          outputTokens: MAX_RUN_TOKENS,
+          cacheReadTokens: MAX_RUN_TOKENS,
+          cacheCreationTokens: MAX_RUN_TOKENS,
+          costUsd: MAX_RUN_COST_USD,
+          turns: MAX_RUN_TURNS,
+        },
+      },
+    })
+    expect(validateWorkerResult({ ...RESULT, durationMs: 2 ** 60 })).toMatchObject({
+      errors: [{ field: 'durationMs', code: 'invalid' }],
     })
   })
 

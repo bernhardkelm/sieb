@@ -2,7 +2,7 @@ import { type VueWrapper } from '@vue/test-utils'
 import { afterEach, describe, expect, it } from 'vitest'
 
 import type { ProposalFix } from '#core/proposal.ts'
-import { mountWithProviders } from '@/__tests__/mountWithProviders'
+import { mountOnAppRoutes } from '@/__tests__/mountOnAppRoutes'
 import { buildProposal, buildProposalDetail } from '@/__tests__/proposalDetailBuilders'
 import ProposalSections from '@/components/proposals/ProposalSections.vue'
 import WhatToDo from '@/components/proposals/WhatToDo.vue'
@@ -33,12 +33,23 @@ let wrapper: VueWrapper | null = null
 /**
  * Mounts What to do on a fix_planned proposal.
  * @param {ProposalFix} fix - Fix path
- * @returns {VueWrapper} - Mounted component
+ * @returns {Promise<VueWrapper>} - Mounted component
  */
-const mountWhatToDo = (fix: ProposalFix): VueWrapper => {
-  wrapper = mountWithProviders(WhatToDo, {
-    proposal: buildProposal({ verdict: 'fix_planned', justification: null, fix, review: REVIEW }),
-  })
+const mountWhatToDo = async (fix: ProposalFix): Promise<VueWrapper> => {
+  wrapper = (
+    await mountOnAppRoutes(
+      WhatToDo,
+      {
+        proposal: buildProposal({
+          verdict: 'fix_planned',
+          justification: null,
+          fix,
+          review: REVIEW,
+        }),
+      },
+      '/inbox/proposals/7',
+    )
+  ).wrapper
   return wrapper
 }
 
@@ -49,8 +60,8 @@ afterEach(() => {
 })
 
 describe('What to do of an upstream_pending fix', () => {
-  it('leads with what it waits for and the review date, without a workaround box', () => {
-    const view = mountWhatToDo(UPSTREAM_FIX)
+  it('leads with what it waits for and the review date, without a workaround box', async () => {
+    const view = await mountWhatToDo(UPSTREAM_FIX)
     const lines = view.findAll('p').map((line) => line.text())
 
     expect(lines[0]).toBe(`Waiting for upstream: ${WAITING_FOR}`)
@@ -60,8 +71,8 @@ describe('What to do of an upstream_pending fix', () => {
     expect(view.text()).not.toContain('Urgent')
   })
 
-  it('shows an interim workaround below it as a marked warning with a copy button', () => {
-    const view = mountWhatToDo({ ...UPSTREAM_FIX, interim: INTERIM })
+  it('shows an interim workaround below it as a marked warning with a copy button', async () => {
+    const view = await mountWhatToDo({ ...UPSTREAM_FIX, interim: INTERIM })
     const box = view.get('.interim-workaround')
 
     expect(box.element.tagName).toBe('ASIDE')
@@ -72,8 +83,8 @@ describe('What to do of an upstream_pending fix', () => {
     expect(view.findAll('.what-to-do > *').at(-1)?.classes()).toContain('interim-workaround')
   })
 
-  it('keeps the patch action of an available fix and shows the chip in the header', () => {
-    const available = mountWhatToDo({
+  it('keeps the patch action of an available fix and shows the chip in the header', async () => {
+    const available = await mountWhatToDo({
       ...UPSTREAM_FIX,
       availability: 'available',
       waitingFor: null,
@@ -83,16 +94,22 @@ describe('What to do of an upstream_pending fix', () => {
     expect(available.text()).not.toContain('Waiting for upstream')
     available.unmount()
 
-    wrapper = mountWithProviders(ProposalSections, {
-      detail: buildProposalDetail({
-        proposal: buildProposal({
-          verdict: 'fix_planned',
-          justification: null,
-          fix: { ...UPSTREAM_FIX, interim: INTERIM },
-          review: REVIEW,
-        }),
-      }),
-    })
+    wrapper = (
+      await mountOnAppRoutes(
+        ProposalSections,
+        {
+          detail: buildProposalDetail({
+            proposal: buildProposal({
+              verdict: 'fix_planned',
+              justification: null,
+              fix: { ...UPSTREAM_FIX, interim: INTERIM },
+              review: REVIEW,
+            }),
+          }),
+        },
+        '/inbox/proposals/7',
+      )
+    ).wrapper
 
     expect(wrapper.get('.proposal-header').text()).toContain('Waiting for upstream')
     expect(wrapper.get('.what-to-do').text()).toContain(`Waiting for upstream: ${WAITING_FOR}`)

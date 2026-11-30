@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { ProposalFix } from '#core/proposal.ts'
 import type { ProposalView } from '#core/proposalView.ts'
 import { buildProposal, buildProposalDetail } from '@/__tests__/proposalDetailBuilders'
-import { mountWithProviders } from '@/__tests__/mountWithProviders'
+import { mountOnAppRoutes } from '@/__tests__/mountOnAppRoutes'
 import ProposalHeader from '@/components/proposals/ProposalHeader.vue'
 
 const FIX: ProposalFix = {
@@ -23,12 +23,18 @@ let wrapper: VueWrapper | null = null
 /**
  * Mounts the review header on a proposal.
  * @param {Partial<ProposalView>} overrides - Proposal fields to set
- * @returns {VueWrapper} - Wrapper
+ * @returns {Promise<VueWrapper>} - Wrapper
  */
-const header = (overrides: Partial<ProposalView>): VueWrapper => {
-  wrapper = mountWithProviders(ProposalHeader, {
-    detail: buildProposalDetail({ proposal: buildProposal(overrides) }),
-  })
+const header = async (overrides: Partial<ProposalView>): Promise<VueWrapper> => {
+  wrapper = (
+    await mountOnAppRoutes(
+      ProposalHeader,
+      {
+        detail: buildProposalDetail({ proposal: buildProposal(overrides) }),
+      },
+      '/inbox/proposals/7',
+    )
+  ).wrapper
   return wrapper
 }
 
@@ -39,27 +45,29 @@ afterEach(() => {
 })
 
 describe('ProposalHeader', () => {
-  it('shows the verdict and confidence without the patch action, What to do holds it', () => {
-    const claim = header({
-      verdict: 'needs_patch',
-      justification: null,
-      fix: { ...FIX, layer: 'base_image' },
-    }).get('.claim')
+  it('shows the verdict and confidence without the patch action, What to do holds it', async () => {
+    const claim = (
+      await header({
+        verdict: 'needs_patch',
+        justification: null,
+        fix: { ...FIX, layer: 'base_image' },
+      })
+    ).get('.claim')
 
     expect(claim.get('.verdict-chip').text()).toBe('Needs patch')
     expect(claim.text()).toContain('Medium confidence')
     expect(claim.find('.patch-action').exists()).toBe(false)
   })
 
-  it('labels an inconclusive proposal and its dismissal', () => {
+  it('labels an inconclusive proposal and its dismissal', async () => {
     expect(
-      header({ verdict: 'inconclusive', justification: null, missing: ['registry access'] })
+      (await header({ verdict: 'inconclusive', justification: null, missing: ['registry access'] }))
         .get('.verdict-chip')
         .text(),
     ).toBe('Could not determine')
     wrapper?.unmount()
 
-    const dismissed = header({
+    const dismissed = await header({
       verdict: 'inconclusive',
       justification: null,
       missing: ['registry access'],
@@ -74,19 +82,21 @@ describe('ProposalHeader', () => {
     expect(dismissed.get('.state').text()).toContain('Dismissed by alice')
   })
 
-  it('names the client kind in the proposer line, an Auto-check and older proposals by label', () => {
-    const proposerOf = (overrides: Partial<ProposalView>): string => {
-      const text = header(overrides).get('.proposer').text()
+  it('names the client kind in the proposer line, an Auto-check and older proposals by label', async () => {
+    const proposerOf = async (overrides: Partial<ProposalView>): Promise<string> => {
+      const text = (await header(overrides)).get('.proposer').text()
 
       wrapper?.unmount()
       return text
     }
 
-    expect(proposerOf({ clientKind: 'claude_app' })).toMatch(/^Proposed by dev via Claude app ·/)
-    expect(proposerOf({ clientKind: 'auto_check', clientLabel: 'Auto-check #2' })).toMatch(
+    expect(await proposerOf({ clientKind: 'claude_app' })).toMatch(
+      /^Proposed by dev via Claude app ·/,
+    )
+    expect(await proposerOf({ clientKind: 'auto_check', clientLabel: 'Auto-check #2' })).toMatch(
       /^Proposed by dev via Auto-check #2 ·/,
     )
-    expect(proposerOf({ clientKind: null })).toMatch(
+    expect(await proposerOf({ clientKind: null })).toMatch(
       /^Proposed by dev via Claude Code \(laptop\) ·/,
     )
   })

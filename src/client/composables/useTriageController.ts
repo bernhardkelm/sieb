@@ -84,8 +84,8 @@ export const useTriageController = (focusSearch: () => void): TriageController =
 
   const cursor = useListCursor<number>({
     keys: ids,
-    findingIdOf: (id) => id,
-    keyOfFinding: (id) => id,
+    entryIdOf: (id) => id,
+    keyOfEntry: (id) => id,
     rowOf,
     multiselect: true,
     paused: () => bulkOpen.value,

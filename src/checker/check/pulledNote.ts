@@ -1,4 +1,4 @@
-import type { WorkerResult } from '#core/check.ts'
+import type { WorkerResult } from '#core/workerProtocol.ts'
 import {
   capText,
   MAX_CHECK_ERROR_LENGTH,

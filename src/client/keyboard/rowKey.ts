@@ -1,5 +1,6 @@
 const FINDING_PREFIX = 'finding:'
 const GROUP_PREFIX = 'group:'
+const CHECK_PREFIX = 'check:'
 
 export const ROW_KEY_ATTRIBUTE = 'data-row-key'
 
@@ -32,3 +33,18 @@ export const findingIdOfRowKey = (key: string | null): number | null =>
  */
 export const groupOfRowKey = (key: string | null): string | null =>
   key?.startsWith(GROUP_PREFIX) ? key.slice(GROUP_PREFIX.length) : null
+
+/**
+ * Returns the cursor key of a check row.
+ * @param {number} id - Check id
+ * @returns {string} - Row key
+ */
+export const checkRowKey = (id: number): string => `${CHECK_PREFIX}${id}`
+
+/**
+ * Reads the check id of a check row key.
+ * @param {string | null} key - Row key
+ * @returns {number | null} - Check id, null for other keys
+ */
+export const checkIdOfRowKey = (key: string | null): number | null =>
+  key?.startsWith(CHECK_PREFIX) ? Number(key.slice(CHECK_PREFIX.length)) : null

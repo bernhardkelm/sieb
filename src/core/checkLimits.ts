@@ -1,4 +1,5 @@
 import { MINUTE_MS } from '#core/timeUnits.ts'
+
 /** Findings one POST /api/checks may queue */
 export const MAX_CHECK_FINDINGS = 100
 
@@ -8,8 +9,13 @@ export const MAX_OPEN_CHECKS = 500
 /** Finished and cancelled checks GET /api/checks lists */
 export const MAX_RECENT_CHECKS = 50
 
-/** Windows of the usage summary GET /api/checks answers, in days */
-export const CHECK_USAGE_WINDOW_DAYS = { last7Days: 7, last30Days: 30 } as const
+/** Ended checks one page of GET /api/checks/history lists */
+export const CHECK_HISTORY_PAGE = 250
+
+/** Days an ended check is kept, the usage overview reads the last 30 */
+export const DEFAULT_CHECK_RETENTION_DAYS = 180
+export const MIN_CHECK_RETENTION_DAYS = 30
+export const MAX_CHECK_RETENTION_DAYS = 3650
 
 /** Images of a finding one check pulls, distinct digests of its open instances */
 export const MAX_CHECK_IMAGES = 3
@@ -44,6 +50,14 @@ export const WORKER_ONLINE_MS = 3 * HEARTBEAT_INTERVAL_MS
 
 /** Longest idle poll interval of the worker, well inside WORKER_ONLINE_MS */
 export const MAX_WORKER_POLL_SECONDS = 60
+
+/** Longest run time a worker report or a stored check counts with, in milliseconds */
+export const MAX_CHECK_DURATION_MS = MAX_CHECK_TIMEOUT_SECONDS * 1000 + 10 * MINUTE_MS
+
+/** Largest token count, turn number and cost one run counts with */
+export const MAX_RUN_TOKENS = 1_000_000_000
+export const MAX_RUN_TURNS = 10_000
+export const MAX_RUN_COST_USD = 100_000
 
 /** Lifetime of the check token beyond the configured timeout */
 export const CHECK_TOKEN_GRACE_MS = 10 * MINUTE_MS

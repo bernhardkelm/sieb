@@ -9,9 +9,10 @@ import {
   REDIS,
   START,
 } from '#server/checks/__tests__/checkFixtures.ts'
-import { readChecks } from '#server/checks/readChecks.ts'
+import { readChecks, readDetail } from '#server/checks/readChecks.ts'
 import { queueForUser } from '#server/checks/userCommands.ts'
-import { claimForWorker, recordResult } from '#server/checks/workerCommands.ts'
+import { recordResult } from '#server/checks/recordResult.ts'
+import { claimForWorker } from '#server/checks/workerCommands.ts'
 import { getCheck } from '#server/db/checkRepository.ts'
 import { failChecksOf, REFUSED_REQUESTER_ERROR } from '#server/db/failChecksOf.ts'
 import { queueChecks } from '#server/db/queueChecks.ts'
@@ -108,7 +109,10 @@ describe('claim pull ref', () => {
       pulledDigest: DIGEST,
     })
 
-    expect(readChecks(context).recent[0]).toMatchObject({ id, pulledDigest: DIGEST })
+    expect(readDetail(context, id)).toMatchObject({
+      id,
+      pulledImages: [{ digest: DIGEST, tag: '7.4' }],
+    })
   })
 })
 

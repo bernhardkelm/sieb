@@ -5,6 +5,7 @@ import { describe, expect, it } from 'vitest'
 import type { DatabaseSync } from 'node:sqlite'
 
 import { getProposal } from '#server/db/proposalRepository.ts'
+import { seedToken } from '#server/db/__tests__/tokenFixture.ts'
 import { COREDNS, relatedDatabase, TARGET_CVE } from '#server/db/__tests__/relatedFixtures.ts'
 import { createMcpServer } from '#server/mcp/createMcpServer.ts'
 import type { CheckScope } from '#server/mcp/mcpCaller.ts'
@@ -41,17 +42,25 @@ const runningCheck = (db: DatabaseSync, findingId: number): CheckScope => {
       .run(findingId, TARGET_CVE, COREDNS, at, at, at, CHECK_TOKEN).lastInsertRowid,
   )
 
+  seedToken(db, { id: CHECK_TOKEN, checkId })
+
   return { checkId, findingId, vulnId: TARGET_CVE, imageRef: COREDNS }
 }
 
 /**
- * Connects as dev with read and propose, through the check token or personal token 1.
+ * Connects as dev with read and propose, through the check token or personal token 1, which is
+ * seeded.
  * @param {DatabaseSync} db - Seeded database
  * @param {CheckScope | null} scope - Check scope, null for the personal token
  * @returns {Promise<McpTestClient>} - Connected client
  */
 const connectAs = (db: DatabaseSync, scope: CheckScope | null): Promise<McpTestClient> => {
   const tokenId = scope === null ? 1 : CHECK_TOKEN
+
+  if (scope === null) {
+    seedToken(db)
+  }
+
   const authInfo: AuthInfo = {
     token: 'sieb_test',
     clientId: `sieb-token-${tokenId}`,

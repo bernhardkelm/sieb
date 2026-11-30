@@ -1,5 +1,6 @@
-import type { WorkerClaim } from '#core/check.ts'
+import type { WorkerClaim } from '#core/workerProtocol.ts'
 import { MAX_CHECK_MAX_TURNS, MAX_CHECK_TIMEOUT_SECONDS } from '#core/checkLimits.ts'
+import { isClaimSettings } from '#core/checkRunSettingsValidation.ts'
 import {
   claimImages,
   isClaimImageList,
@@ -35,6 +36,14 @@ export class InvalidClaimError extends Error {
  */
 const isPositiveInt = (value: unknown, max: number): value is number =>
   typeof value === 'number' && Number.isInteger(value) && value >= 1 && value <= max
+
+/**
+ * Returns whether a value counts the limited runs of a check.
+ * @param {unknown} value - Value
+ * @returns {boolean} - Whether it is an integer from 0
+ */
+const isAttempt = (value: unknown): value is number =>
+  value === 0 || isPositiveInt(value, Number.MAX_SAFE_INTEGER)
 
 /**
  * Returns whether a value is an http or https URL.
@@ -86,6 +95,8 @@ export const parseClaim = (body: unknown): WorkerClaim => {
     ['token', typeof claim.token === 'string' && TOKEN_PATTERN.test(claim.token)],
     ['timeoutSeconds', isPositiveInt(claim.timeoutSeconds, MAX_CHECK_TIMEOUT_SECONDS)],
     ['maxTurns', isPositiveInt(claim.maxTurns, MAX_CHECK_MAX_TURNS)],
+    ['attempt', claim.attempt === undefined || isAttempt(claim.attempt)],
+    ['settings', isClaimSettings(claim.settings)],
   ]
   const invalid = checks.find(([, valid]) => !valid)
 

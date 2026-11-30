@@ -1,4 +1,4 @@
-import type { WorkerClaimImage } from '#core/check.ts'
+import type { WorkerClaimImage } from '#core/workerProtocol.ts'
 import { isImageDigest } from '#core/checkPrompt.ts'
 import { CheckFailure } from '#checker/CheckFailure.ts'
 import { errorTail } from '#checker/process/errorTail.ts'

@@ -5,6 +5,8 @@ import { CLAUDE_SUCCESS } from '#checker/__tests__/fakeRunner.ts'
 import { claudeResult, parseClaudeOutput } from '#checker/claude/claudeOutput.ts'
 import type { CapturedRun } from '#checker/process/runCaptured.ts'
 
+const NOW = new Date('2026-06-01T12:00:00.000Z')
+
 /**
  * Builds a captured run.
  * @param {Partial<CapturedRun>} run - Fields to override
@@ -19,6 +21,14 @@ const captured = (run: Partial<CapturedRun>): CapturedRun => ({
   aborted: false,
   ...run,
 })
+
+/**
+ * Maps a captured run to its result parts.
+ * @param {Partial<CapturedRun>} run - Fields of the run to override
+ * @returns {ReturnType<typeof claudeResult>} - Result parts
+ */
+const resultOf = (run: Partial<CapturedRun>): ReturnType<typeof claudeResult> =>
+  claudeResult(captured(run), parseClaudeOutput(run.stdout ?? ''), 900, NOW)
 
 describe('parseClaudeOutput', () => {
   it('reads usage, cost, turns and the final reply', () => {
@@ -35,6 +45,10 @@ describe('parseClaudeOutput', () => {
       reply: '**CVE-2099-0001 · nginx:1.27** → not_affected · confidence high',
       isError: false,
       subtype: 'success',
+      apiError: null,
+      apiStatus: null,
+      apiErrorType: null,
+      errorText: '',
     })
   })
 
@@ -88,7 +102,7 @@ describe('parseClaudeOutput models', () => {
 
 describe('claudeResult', () => {
   it('reports a clean run as done', () => {
-    expect(claudeResult(captured({ stdout: CLAUDE_SUCCESS }), 900)).toMatchObject({
+    expect(resultOf({ stdout: CLAUDE_SUCCESS })).toMatchObject({
       status: 'done',
       error: null,
       usage: expect.objectContaining({ turns: 7 }),
@@ -120,9 +134,9 @@ describe('claudeResult', () => {
     ]
 
     for (const [run, error] of cases) {
-      expect(claudeResult(captured(run), 900)).toMatchObject({ status: 'failed', error })
+      expect(resultOf(run)).toMatchObject({ status: 'failed', error })
     }
 
-    expect(claudeResult(captured({ stdout: maxTurns }), 900).usage?.turns).toBe(40)
+    expect(resultOf({ stdout: maxTurns }).usage?.turns).toBe(40)
   })
 })

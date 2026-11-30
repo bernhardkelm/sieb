@@ -1,4 +1,5 @@
-import type { CheckedImage, WorkerClaimImage } from '#core/check.ts'
+import type { CheckedImage } from '#core/check.ts'
+import type { WorkerClaimImage } from '#core/workerProtocol.ts'
 import { MAX_CHECK_IMAGES } from '#core/checkLimits.ts'
 import { isImageDigest, isImageTag } from '#core/checkPrompt.ts'
 import type { FindingInstance } from '#core/instance.ts'

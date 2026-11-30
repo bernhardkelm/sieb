@@ -20,7 +20,7 @@ export const FILTER_QUERY = {
   upstreamPending: 'upstream',
 } as const satisfies Record<keyof FindingFilters, string>
 
-const FLAG_ON = '1'
+export const FLAG_ON = '1'
 
 /**
  * Splits a comma separated param into the entries a guard accepts, dropping the others.
@@ -80,7 +80,7 @@ export const listParam = (values: readonly string[]): string | null =>
  * @param {boolean} value - Filter value
  * @returns {string | null} - 1 when set, null otherwise
  */
-const flagParam = (value: boolean): string | null => (value ? FLAG_ON : null)
+export const flagParam = (value: boolean): string | null => (value ? FLAG_ON : null)
 
 /**
  * Reads the finding filters from the route query; unknown or invalid values are ignored, so a

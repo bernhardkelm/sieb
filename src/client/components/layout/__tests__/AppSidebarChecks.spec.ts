@@ -85,6 +85,30 @@ describe('AppSidebar checks', () => {
     expect(checks.get('.badge').text()).toBe('3 open')
   })
 
+  it('marks a pause with an icon and in words, also without open checks', async () => {
+    const pause = {
+      since: '2026-06-01T12:00:00.000Z',
+      until: '2026-06-01T15:02:00.000Z',
+      estimated: false,
+      limit: 'session' as const,
+    }
+
+    vi.mocked(fetchChecks).mockResolvedValue(
+      buildChecksResponse({ pause, queued: [buildCheck({ id: 2 })] }),
+    )
+    const sidebar = await mountSidebar('/triage')
+    const badge = sidebar.findAll('.nav .link').at(-1)!.get('.badge')
+
+    expect(badge.text()).toMatch(/^1\s+open\s+Paused: Claude usage limit, resumes .+/u)
+    expect(badge.find('svg').exists()).toBe(true)
+    sidebar.unmount()
+
+    vi.mocked(fetchChecks).mockResolvedValue(buildChecksResponse({ pause }))
+    const idle = await mountSidebar('/triage')
+
+    expect(idle.findAll('.nav .link').at(-1)!.get('.badge').text()).toMatch(/^Paused:/u)
+  })
+
   it('shows no badge without open checks and no Checks item with Auto-check off', async () => {
     vi.mocked(fetchChecks).mockResolvedValue(buildChecksResponse())
     const idle = await mountSidebar('/triage')

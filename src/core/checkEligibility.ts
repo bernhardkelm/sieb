@@ -1,4 +1,4 @@
-import type { CheckSkipReason } from '#core/check.ts'
+import type { CheckSkipReason } from '#core/checkQueueing.ts'
 import {
   isCheckable,
   visibilityOf,

@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest'
 
-import type { CheckCreateResponse } from '#core/check.ts'
+import type { CheckCreateResponse } from '#core/checkQueueing.ts'
 import type { PullProbeResult } from '#core/imageVisibility.ts'
 import { checkFixture, OWN, PUBLIC_URL, START } from '#server/checks/__tests__/checkFixtures.ts'
 import { requestJson, testAppDeps } from '#server/http/__tests__/appFixtures.ts'

@@ -1,7 +1,7 @@
 import { ref, type Ref } from 'vue'
 import { useRouter, type Router } from 'vue-router'
 
-import type { CheckCreateResponse } from '#core/check.ts'
+import type { CheckCreateResponse } from '#core/checkQueueing.ts'
 import { checkCreateNotice, coveringProposals, partialCreateTitle } from '@/format/checkResultText'
 import { PROPOSAL_PARAM, ROUTE_NAMES } from '@/router/routeNames'
 import { useChecksStore } from '@/stores/checksStore'

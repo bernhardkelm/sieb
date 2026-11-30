@@ -9,7 +9,7 @@ import { validateAcceptEdits } from '#core/proposalAcceptEdits.ts'
 import type { ProposalInput } from '#core/proposalRecord.ts'
 import { DEFAULT_PUBLIC_REGISTRIES } from '#core/registryHost.ts'
 import { acceptProposal } from '#server/db/acceptProposal.ts'
-import { createProposal } from '#server/db/createProposal.ts'
+import { fileProposal } from '#server/db/__tests__/fileProposal.ts'
 import { findCurrentDecision } from '#server/db/decisionRepository.ts'
 import { MIGRATIONS, runMigrations, schemaVersion } from '#server/db/migrations.ts'
 import { MIGRATION_15 } from '#server/db/migrations/migration15.ts'
@@ -36,7 +36,7 @@ const INCONCLUSIVE: Partial<ProposalInput> = {
  * @returns {number} - Proposal id
  */
 const proposeInconclusive = (db: DatabaseSync, overrides: Partial<ProposalInput> = {}): number => {
-  const result = createProposal(db, buildProposalInput({ ...INCONCLUSIVE, ...overrides }), {
+  const result = fileProposal(db, buildProposalInput({ ...INCONCLUSIVE, ...overrides }), {
     proposer: PROPOSER,
     publicRegistries: DEFAULT_PUBLIC_REGISTRIES,
     now: NOW,
@@ -53,7 +53,7 @@ describe('inconclusive proposals', () => {
   it('stores what is missing and replaces the open one of the same proposer', () => {
     const db = seededDatabase(NOW)
     const first = proposeInconclusive(db)
-    const second = createProposal(
+    const second = fileProposal(
       db,
       buildProposalInput({ ...INCONCLUSIVE, missing: ['advisory text not reachable'] }),
       { proposer: PROPOSER, publicRegistries: DEFAULT_PUBLIC_REGISTRIES, now: NOW },

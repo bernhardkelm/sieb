@@ -1,7 +1,4 @@
-/** Effort levels Claude Code accepts for --effort */
-export const CLAUDE_EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max'] as const
-
-export type ClaudeEffort = (typeof CLAUDE_EFFORTS)[number]
+import { CLAUDE_EFFORTS, isClaudeEffort, type ClaudeEffort } from '#core/claudeModel.ts'
 
 /**
  * Parses SIEB_CHECKER_EFFORT, the effort level passed to Claude Code.
@@ -16,13 +13,11 @@ export const parseClaudeEffort = (value: string | undefined): ClaudeEffort | nul
     return null
   }
 
-  const level = CLAUDE_EFFORTS.find((candidate) => candidate === effort)
-
-  if (level === undefined) {
+  if (!isClaudeEffort(effort)) {
     throw new Error(
       `SIEB_CHECKER_EFFORT must be one of ${CLAUDE_EFFORTS.join(', ')}, got "${effort}"`,
     )
   }
 
-  return level
+  return effort
 }

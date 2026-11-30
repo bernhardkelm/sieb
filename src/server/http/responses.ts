@@ -73,6 +73,7 @@ export const commandRefused = (
       )
     }
     case 'not_acceptable':
+    case 'access_ended':
     case 'too_many_proposals': {
       return c.json<ErrorBody>({ error: result.error }, 409)
     }

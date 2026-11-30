@@ -1,6 +1,11 @@
 import { describe, expect, it } from 'vitest'
 
-import { isEditableTarget, isShortcutEvent, shortcutScope } from '@/keyboard/keyboardTarget'
+import {
+  isControlTarget,
+  isEditableTarget,
+  isShortcutEvent,
+  shortcutScope,
+} from '@/keyboard/keyboardTarget'
 
 /**
  * Dispatches a keydown on an element and returns the event.
@@ -24,6 +29,16 @@ describe('keyboard targets', () => {
     expect(isEditableTarget(document.createElement('textarea'))).toBe(true)
     expect(isEditableTarget(document.createElement('button'))).toBe(false)
     expect(isEditableTarget(null)).toBe(false)
+  })
+
+  it('leaves Enter and Space to buttons and disclosures', () => {
+    const disclosure = document.createElement('details')
+    const summary = document.createElement('summary')
+
+    disclosure.append(summary)
+    expect(isControlTarget(document.createElement('button'))).toBe(true)
+    expect(isControlTarget(summary)).toBe(true)
+    expect(isControlTarget(disclosure)).toBe(false)
   })
 
   it('allows plain keys and rejects modifiers and text entries', () => {

@@ -92,7 +92,9 @@ describe('prepareWorkspace', () => {
     await prepare()
     const root = join(workdir, 'check-7')
 
-    await writeClaudeFiles(CLAIM, checkLayout(workdir, 7), testConfig(workdir))
+    const config = testConfig(workdir)
+
+    await writeClaudeFiles(CLAIM, checkLayout(workdir, 7), config, config.webDomains)
 
     expect(
       await readFile(join(root, 'workspace/images/1-1.27/image-config.json'), 'utf8'),

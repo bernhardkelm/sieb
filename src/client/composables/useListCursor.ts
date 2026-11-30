@@ -1,7 +1,7 @@
 import type { Ref } from 'vue'
 
 import { useCursorKeys } from '@/composables/useCursorKeys'
-import { useFindingPanel } from '@/composables/useFindingPanel'
+import { useCursorPanel, type CursorPanel } from '@/composables/useCursorPanel'
 import { useListSelection, type ListSelection } from '@/composables/useListSelection'
 import { provideListViewport } from '@/composables/useListViewport'
 import { usePanelFollow } from '@/composables/usePanelFollow'
@@ -14,9 +14,11 @@ import { rowClickIntent } from '@/keyboard/rowClick'
 export interface ListCursorOptions<K> {
   /** Row keys in display order */
   keys: Readonly<Ref<readonly K[]>>
-  /** Finding shown by a row, null for group rows */
-  findingIdOf: (key: K) => number | null
-  keyOfFinding: (id: number) => K
+  /** Panel the cursor drives, the finding panel when omitted */
+  panel?: CursorPanel
+  /** Entry the panel shows for a row, null for group rows */
+  entryIdOf: (key: K) => number | null
+  keyOfEntry: (id: number) => K
   /** Rendered element of a row, null when it is not rendered */
   rowOf: (key: K) => HTMLElement | null
   /** Runs the view action of a key press, returns whether it handled the key */
@@ -25,6 +27,8 @@ export interface ListCursorOptions<K> {
   multiselect?: boolean
   /** Suspends the keys, for example while a dialog of the view is open */
   paused?: () => boolean
+  /** Focuses the first row without scrolling to it, for a list below other content */
+  quietStart?: boolean
 }
 
 export interface ListCursor<K> {
@@ -48,7 +52,7 @@ export interface ListCursor<K> {
  * @returns {ListCursor<K>} - Cursor and its actions
  */
 export const useListCursor = <K>(options: ListCursorOptions<K>): ListCursor<K> => {
-  const { findingId } = useFindingPanel()
+  const panel = useCursorPanel(options.panel)
   const multiselect = options.multiselect ?? false
   const selection = useListSelection(options.keys)
   const { currentId: currentKey } = selection
@@ -58,9 +62,16 @@ export const useListCursor = <K>(options: ListCursorOptions<K>): ListCursor<K> =
    */
   const paused = (): boolean => options.paused?.() ?? false
   const viewport = provideListViewport<K>()
-  const { revealCurrent } = useRowFocus(currentKey, options.rowOf, paused, viewport)
+  const { revealCurrent } = useRowFocus(
+    currentKey,
+    options.rowOf,
+    paused,
+    viewport,
+    options.quietStart,
+  )
   const { followKeyMove } = usePanelFollow(currentKey, {
     ...options,
+    panel,
     reveal: () => {
       void revealCurrent()
     },
@@ -154,7 +165,7 @@ export const useListCursor = <K>(options: ListCursorOptions<K>): ListCursor<K> =
       selection.clearChecked()
       return any
     },
-    panelOpen: () => findingId.value !== null,
+    panelOpen: () => panel.shownId.value !== null,
     handleKey: options.handleKey,
     paused,
   })

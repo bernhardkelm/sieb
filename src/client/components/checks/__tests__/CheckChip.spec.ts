@@ -61,16 +61,32 @@ const mountRow = async (answer: Parameters<typeof buildChecksResponse>[0]): Prom
 }
 
 describe('CheckChip', () => {
-  it('links a done check to its proposal, and says when Claude filed none', async () => {
-    const linked = await mountChip(buildCheck({ state: 'done', proposalId: 12 }))
+  it('links the detail view in every state, and says when Claude filed no proposal', async () => {
+    const linked = await mountChip(buildCheck({ id: 5, state: 'done', proposalId: 12 }))
 
-    expect(linked.get('a').attributes('href')).toBe('/inbox/proposals/12')
+    expect(linked.get('a').attributes('href')).toBe('/checks/5')
     expect(linked.get('a').text()).toBe('Checked · proposal #12')
 
-    const plain = await mountChip(buildCheck({ state: 'done', proposalId: null }))
+    const plain = await mountChip(buildCheck({ id: 6, state: 'done', proposalId: null }))
 
-    expect(plain.find('a').exists()).toBe(false)
+    expect(plain.get('a').attributes('href')).toBe('/checks/6')
     expect(plain.text()).toBe('Checked, no proposal')
+
+    const failed = await mountChip(buildCheck({ id: 7, state: 'failed' }))
+
+    expect(failed.get('a').attributes('href')).toBe('/checks/7')
+    expect(failed.get('a').attributes('tabindex')).toBe('-1')
+  })
+
+  it('is no link inside the detail view', async () => {
+    const chip = await mountRouted(CheckChip, {
+      check: buildCheck({ state: 'failed' }),
+      link: false,
+      focusable: true,
+    })
+
+    expect(chip.find('a').exists()).toBe(false)
+    expect(chip.get('[data-check-state="failed"]').attributes('tabindex')).toBe('0')
   })
 
   it('counts the elapsed time of a running check every second', async () => {

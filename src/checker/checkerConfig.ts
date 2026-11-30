@@ -1,7 +1,8 @@
 import { resolve } from 'node:path'
 
 import { MAX_WORKER_POLL_SECONDS } from '#core/checkLimits.ts'
-import { parseClaudeEffort, type ClaudeEffort } from '#checker/config/claudeEffort.ts'
+import { isClaudeModel, type ClaudeEffort } from '#core/claudeModel.ts'
+import { parseClaudeEffort } from '#checker/config/claudeEffort.ts'
 import { boundedInt, platformValue, required, workerUrl } from '#checker/config/configValues.ts'
 import {
   DEFAULT_SHARED_DIR,
@@ -27,9 +28,9 @@ export interface CheckerConfig {
   imageMaxBytes: number // cap on the uncompressed image export
   platform: string
   path: string // PATH handed to the tools and to Claude
-  webDomains: string[] // hosts WebFetch may reach
-  model: string | null // passed as --model, null keeps the account default
-  effort: ClaudeEffort | null // passed as --effort, null keeps Claude Code's default
+  webDomains: string[] // hosts WebFetch may reach unless the claim names others
+  model: string | null // --model unless the claim names one, null keeps the account default
+  effort: ClaudeEffort | null // --effort unless the claim names one, null keeps Claude Code's default
   fetcher: FetcherLink | null // two-container mode, null pulls public images in this container
   sharedDir: string // absolute mount of the fetcher's shared workspace volume
 }
@@ -38,7 +39,6 @@ export const DEFAULT_WORKDIR = '/work'
 export const DEFAULT_POLL_SECONDS = 10
 export const DEFAULT_IMAGE_MAX_BYTES = 4 * 1024 ** 3
 const DEFAULT_PATH = '/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin'
-export const MODEL_PATTERN = /^[a-z0-9][a-z0-9.\-[\]]{0,63}$/
 const OAUTH_VARIABLE = 'CLAUDE_CODE_OAUTH_TOKEN'
 const API_KEY_VARIABLE = 'ANTHROPIC_API_KEY'
 // variables that would take precedence over the configured credential in Claude Code
@@ -96,7 +96,7 @@ export const readCheckerConfig = (
 
   const model = env.SIEB_CHECKER_MODEL?.trim() || null
 
-  if (model !== null && !MODEL_PATTERN.test(model)) {
+  if (model !== null && !isClaudeModel(model)) {
     throw new Error(`SIEB_CHECKER_MODEL must be a model alias or id such as opus, got "${model}"`)
   }
 

@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { describe, expect, it, vi } from 'vitest'
 
-import type { WorkerResult } from '#core/check.ts'
+import type { WorkerResult } from '#core/workerProtocol.ts'
 import { WorkerApiError, type WorkerApi } from '#checker/api/workerApi.ts'
 import { sendResult } from '#checker/check/sendResult.ts'
 

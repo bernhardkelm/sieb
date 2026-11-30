@@ -24,10 +24,10 @@ const checks = useChecksStore()
 
 const tokensOpen = ref(false)
 
-const hasAccess = computed(() => checks.enabled)
+const hasChecks = computed(() => checks.enabled)
 const hasTokens = computed(() => mcp.enabled)
 const hasLogout = computed(() => me.authMode === 'oidc')
-const hasMenu = computed(() => hasAccess.value || hasTokens.value || hasLogout.value)
+const hasMenu = computed(() => hasChecks.value || hasTokens.value || hasLogout.value)
 
 /**
  * Ends the session and navigates to the address the server returns.
@@ -54,9 +54,16 @@ const onLogout = async (): Promise<void> => {
         <!-- as-child renders the surface from this template, Reka moves class attrs off its scoped root -->
         <DropdownMenuContent as-child align="end" :side-offset="4" :collision-padding="8">
           <div class="content">
-            <DropdownMenuItem v-if="hasAccess" as-child class="item">
-              <RouterLink :to="{ name: ROUTE_NAMES.ACCESS }">Access</RouterLink>
-            </DropdownMenuItem>
+            <template v-if="hasChecks">
+              <DropdownMenuItem as-child class="item">
+                <RouterLink :to="{ name: ROUTE_NAMES.ACCESS }">Access</RouterLink>
+              </DropdownMenuItem>
+              <DropdownMenuItem as-child class="item">
+                <RouterLink :to="{ name: ROUTE_NAMES.CHECK_SETTINGS }">
+                  Auto-check settings
+                </RouterLink>
+              </DropdownMenuItem>
+            </template>
             <DropdownMenuItem v-if="hasTokens" class="item" @select="tokensOpen = true">
               API tokens…
             </DropdownMenuItem>

@@ -25,6 +25,7 @@ export const buildProposal = (overrides: Partial<ProposalView> = {}): ProposalVi
     ...buildProposalInput({ agent: 'Claude Code' }),
     ...PROPOSER,
     id: 7,
+    check: null,
     imageAccess: [{ imageRef: IMAGE, imageVisibility: 'public', ownership: 'third_party' }],
     basisDecisions: [{ imageRef: IMAGE, decisionId: null, updatedAt: null }],
     state: 'open',

@@ -2,6 +2,7 @@
 import { onBeforeUnmount, onMounted } from 'vue'
 import { RouterLink } from 'vue-router'
 
+import SiebMark from '@/components/icons/SiebMark.vue'
 import SidebarHints from '@/components/layout/SidebarHints.vue'
 import SidebarNav from '@/components/layout/SidebarNav.vue'
 import SourceCodeLink from '@/components/layout/SourceCodeLink.vue'
@@ -26,9 +27,10 @@ onBeforeUnmount(() => {
 
 <template>
   <div class="sidebar">
-    <RouterLink class="wordmark" :to="{ name: HOME_ROUTE }" aria-label="sieb, home"
-      >sieb</RouterLink
-    >
+    <RouterLink class="wordmark" :to="{ name: HOME_ROUTE }" aria-label="sieb, home">
+      <SiebMark />
+      <span>sieb</span>
+    </RouterLink>
     <SidebarNav />
     <OverviewStats class="overview" />
     <div class="foot">
@@ -52,6 +54,9 @@ onBeforeUnmount(() => {
 }
 
 .wordmark {
+  display: inline-flex;
+  gap: var(--space-2);
+  align-items: center;
   align-self: flex-start;
   padding: 0 var(--space-2);
   border-radius: var(--radius);

@@ -10,7 +10,6 @@ import {
   hasWhatToDo,
   isLongText,
   proposalStateLabel,
-  proposerLine,
   resolutionLine,
   safeReferences,
   verdictLabel,
@@ -23,20 +22,6 @@ describe('proposalText', () => {
       'Not affected · vulnerable code not in execute path',
     )
     expect(verdictLabel('needs_patch', null)).toBe('Needs patch')
-  })
-
-  it('names the proposer with the client kind, else the agent and the client label once', () => {
-    const proposer = { proposedBy: 'alice', agent: 'Claude Code', clientLabel: 'laptop' }
-
-    expect(proposerLine({ ...proposer, clientKind: 'claude_code_vscode' })).toBe(
-      'Proposed by alice via Claude Code (VS Code)',
-    )
-    expect(proposerLine({ ...proposer, clientKind: null })).toBe(
-      'Proposed by alice via Claude Code (laptop)',
-    )
-    expect(
-      proposerLine({ ...proposer, agent: null, clientLabel: 'claude.ai', clientKind: null }),
-    ).toBe('Proposed by alice via claude.ai')
   })
 
   it('describes how a closed proposal ended', () => {

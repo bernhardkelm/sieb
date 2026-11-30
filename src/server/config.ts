@@ -4,7 +4,11 @@ import { join, resolve } from 'node:path'
 import type { AuthMode } from '#core/authApiTypes.ts'
 import type { KevSourceKind } from '#core/kev.ts'
 import type { SourceKind } from '#core/types.ts'
-import { readCheckConfig, type CheckConfig } from '#server/checkConfigValues.ts'
+import {
+  readCheckConfig,
+  readCheckRetentionDays,
+  type CheckConfig,
+} from '#server/checkConfigValues.ts'
 import {
   parseBoolean,
   parseHostList,
@@ -62,6 +66,7 @@ export interface ServerConfig {
   publicRegistries: string[] // registry hosts whose images count as public for source access
   sourceCodeUrl: string | null // source code link of a fork, null links the upstream release tag
   checks: CheckConfig | null // Auto-check queue and worker listener, null while SIEB_CHECKS_ENABLED is off
+  checkRetentionDays: number // days an ended Auto-check is kept, applies while checks are off too
   credentialsKey: Buffer | null // seals stored access credentials, null turns private access off
 }
 
@@ -133,6 +138,7 @@ export const readConfig = (env: Record<string, string | undefined>, cwd: string)
     publicRegistries: parseRegistryList(env.SIEB_PUBLIC_REGISTRIES),
     sourceCodeUrl: parseSourceCodeUrl(env.SIEB_SOURCE_URL),
     checks: readCheckConfig(env, { mcpEnabled, publicUrl, port, metricsPort }),
+    checkRetentionDays: readCheckRetentionDays(env),
     credentialsKey: readCredentialsKey(env),
   }
 }

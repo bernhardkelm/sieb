@@ -1,8 +1,11 @@
 import { onScopeDispose, ref, type Ref } from 'vue'
-import { useRouter } from 'vue-router'
+import { useRouter, type RouteLocationNormalized } from 'vue-router'
 
 import { isDeepLinkUnload } from '@/router/deepLinkNavigation'
 import { leavesFinding } from '@/router/findingNavigation'
+
+/** Returns whether a navigation would drop the draft */
+export type LeavesDraft = (to: RouteLocationNormalized, from: RouteLocationNormalized) => boolean
 
 export interface DraftGuard {
   /** Whether a navigation waits for the answer to the discard question */
@@ -14,15 +17,19 @@ export interface DraftGuard {
 }
 
 /**
- * Guards an unsaved draft of the panel's decision form against every navigation that would
- * move the panel to another finding or close it: row clicks, view links and shortcuts, the
- * close button, browser back and forward. Such a navigation waits until `discard` or `keep`
- * answers; a newer one replaces the waiting one. Closing or reloading the tab asks through the
+ * Guards an unsaved draft against every navigation that would drop it, by default one that moves
+ * the panel to another finding or closes it: row clicks, view links and shortcuts, the close
+ * button, browser back and forward. Such a navigation waits until `discard` or `keep` answers; a
+ * newer one replaces the waiting one. Closing or reloading the tab asks through the
  * browser's own prompt.
  * @param {() => boolean} dirty - Whether the form holds input that leaving would discard
+ * @param {LeavesDraft} leaves - Whether a navigation would drop the draft
  * @returns {DraftGuard} - Question state and its answers
  */
-export const useDraftGuard = (dirty: () => boolean): DraftGuard => {
+export const useDraftGuard = (
+  dirty: () => boolean,
+  leaves: LeavesDraft = leavesFinding,
+): DraftGuard => {
   const router = useRouter()
   const asking = ref(false)
   let answer: ((proceed: boolean) => void) | null = null
@@ -41,7 +48,7 @@ export const useDraftGuard = (dirty: () => boolean): DraftGuard => {
   }
 
   const removeGuard = router.beforeEach((to, from) => {
-    if (!dirty() || !leavesFinding(to, from)) {
+    if (!dirty() || !leaves(to, from)) {
       return true
     }
 

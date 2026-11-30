@@ -4,12 +4,20 @@ import BaseButton from '@/components/common/BaseButton.vue'
 import BlockableButton from '@/components/common/BlockableButton.vue'
 import { useCheckRetry } from '@/composables/useCheckRetry'
 
-const props = defineProps<{
-  /** Failed or cancelled check, the button hides for any other */
-  check: CheckView
-}>()
+const props = withDefaults(
+  defineProps<{
+    /** Failed or cancelled check, the button hides for any other */
+    check: CheckView
+    /** Whether the server calls the check the latest of its finding, only the detail knows */
+    latest?: boolean
+  }>(),
+  { latest: false },
+)
 
-const { available, blockedBy, submitting, retry } = useCheckRetry(() => props.check)
+const { available, blockedBy, submitting, retry } = useCheckRetry(
+  () => props.check,
+  () => props.latest,
+)
 </script>
 
 <template>

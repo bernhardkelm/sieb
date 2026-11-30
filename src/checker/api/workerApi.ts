@@ -1,11 +1,16 @@
-import type { WorkerClaim, WorkerHeartbeat, WorkerResult } from '#core/check.ts'
+import type { WorkerClaim, WorkerHeartbeat, WorkerResult } from '#core/workerProtocol.ts'
 import { parseClaimText } from '#checker/api/parseClaim.ts'
 
 const REQUEST_TIMEOUT_MS = 15_000
 
+/** Claims wait for a Claude limit this long */
+export interface ClaimPause {
+  pausedMs: number
+}
+
 /** Client of sieb's internal worker API */
 export interface WorkerApi {
-  claim: () => Promise<WorkerClaim | null>
+  claim: () => Promise<WorkerClaim | ClaimPause | null>
   heartbeat: (checkId: number, body: WorkerHeartbeat) => Promise<'ok' | 'abort'>
   result: (checkId: number, body: WorkerResult) => Promise<void>
 }
@@ -33,6 +38,14 @@ export class WorkerApiError extends Error {
     this.status = status
   }
 }
+
+/**
+ * Reads the pause of a claim answer without a check.
+ * @param {string | null} header - Retry-After header
+ * @returns {ClaimPause | null} - Pause, null when the queue is empty or a check runs
+ */
+const readPause = (header: string | null): ClaimPause | null =>
+  header !== null && /^[1-9]\d{0,6}$/u.test(header) ? { pausedMs: Number(header) * 1000 } : null
 
 /**
  * Creates the worker API client, every request carries the worker secret as bearer token.
@@ -64,7 +77,7 @@ export const createWorkerApi = (options: WorkerApiOptions): WorkerApi => {
       const response = await post('/worker/claim', {})
 
       if (response.status === 204) {
-        return null
+        return readPause(response.headers.get('retry-after'))
       }
 
       if (!response.ok) {

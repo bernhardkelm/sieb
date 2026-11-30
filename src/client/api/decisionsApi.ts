@@ -13,7 +13,7 @@ export const DECISIONS_URL = '/api/decisions'
 
 /**
  * Fetches decisions with their state, newest first.
- * @param {DecisionFilter} state - Only decisions in this state, or active ones expiring soon
+ * @param {DecisionFilter} state - Only decisions matching this filter
  * @returns {Promise<DecisionView[]>} - Decisions
  */
 export const fetchDecisions = (state?: DecisionFilter): Promise<DecisionView[]> =>

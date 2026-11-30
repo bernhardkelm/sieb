@@ -64,26 +64,101 @@ again a minute later, or add a registry credential for the image.
 The **Checks** page (key `6`) appears in the navigation while Auto-check is on, with the number
 of open checks as a badge.
 
-<picture><source media="(prefers-color-scheme: dark)" srcset="../.github/assets/screenshot-checks-dark.png"><img src="../.github/assets/screenshot-checks-light.png" alt="Checks page with a running check in the phase investigating, two queued checks, the recent checks with their proposals, and the usage section"></picture>
+<picture><source media="(prefers-color-scheme: dark)" srcset="../.github/assets/screenshot-checks-dark.png"><img src="../.github/assets/screenshot-checks-light.png" alt="Checks page with a running check in the phase investigating, two queued checks, the usage section and the history of ended checks with their proposals"></picture>
 
-It shows three things:
+It shows, from top to bottom:
 
+- The pause while the queue waits for a [Claude limit](#claude-limits), with **Resume now**.
 - The running check with its phase: preparing, investigating or reporting.
-- The queue in the order the worker takes it. sieb runs one check at a time, oldest first.
-- The 50 most recent ended checks with requester, duration, the checked images (tag and short
-  digest), the source that was checked out, the model, turns, token usage, cost, the error of a
-  failed check and Claude's reply as plain text.
+- The queue in the order the worker takes it, with an [estimate](#how-long-the-queue-takes) of the
+  time left. sieb runs one check at a time, oldest first. Checks a [Claude limit](#claude-limits)
+  returned several times come after the others.
+- The [usage](#usage-and-cost) of the last 5 hours, 7 days and 30 days, and where the checks stand
+  against the Claude limits.
+- A chart of the last 30 days, with the usage by model, effort and tier below it.
+- The history of every ended check sieb keeps: state, CVE, image, outcome, [tier](#model-and-effort-by-risk),
+  requester, end and duration. The outcome is the verdict of the proposal and what became of it, the
+  error of a failed check, or why sieb cancelled one.
+
+Search the history by CVE, image or check number (`#12`), and filter it by state or by **Mine**,
+the checks you requested. The column headers sort it. Filters and sort are part of the link. The
+keyboard works as in the other lists, see [Keyboard shortcuts](triage.md#keyboard-shortcuts).
+
+When one of your own checks ends while sieb is open, a toast says so: done with a **Review**
+action that opens the proposal, done without a proposal, or failed with its reason. Cancelled
+checks and checks of other users stay silent. For an [escalated](#escalation) check one toast comes
+at the end of the second run, not of the first.
+
+### Open a check
+
+A row, the number of a running or queued check, the Auto-check chip of a finding and "via
+Auto-check #12" on a proposal open the check in a panel at `/checks/<id>`, a link you can share. It
+shows everything sieb stores about the check:
+
+- The state with the phase or queue position, the pause of a waiting check and how often a
+  [Claude limit](#claude-limits) returned it, the error of a failed check, and the actions
+  **Cancel** and **Retry**.
+- Links to the finding and to the proposal with its verdict.
+- For an [escalation](#escalation), links between both checks and to the proposal that is re-checked.
+- The requester, the times and the duration.
+- The checked images with tag and digest, and the source that was checked out.
+- The [settings](#settings) it ran with: the tier, the requested model and effort, each with who decided it, and
+  the web hosts as a summary such as "built-in + 2, 1 disabled" that expands to the list. Until the
+  worker reports them, the panel shows what sieb sent as not confirmed.
+- The models, turns, token usage and cost.
+- Claude's reply as plain text.
+
+### How long checks are kept
+
+sieb deletes a check `SIEB_CHECK_RETENTION_DAYS` days (default 180) after it ended, also while
+Auto-check is off. The record of a [Claude limit](#claude-limits) is deleted as many days after it.
+Running and queued checks are never deleted, and neither are proposals: a proposal of a deleted check
+still says "via Auto-check #12", without the link and without what the check ran with. The number is
+never used for another check.
+
+### Cancel and retry
 
 Any signed-in user can cancel any queued or running check. sieb assumes one team that shares one
 queue.
 
 A failed or cancelled check that is the latest of its finding has a **Retry** action, on the
-Checks page and in the finding panel. Retry queues the finding again under the same rules as a
-new check.
+Checks page, in the check panel and in the finding panel. Retry queues the finding again under
+the same rules as a new check. Retrying an [escalated](#escalation) check queues an ordinary one.
 
-When one of your own checks ends while sieb is open, a toast says so: done with a **Review**
-action that opens the proposal, done without a proposal, or failed with its reason. Cancelled
-checks and checks of other users stay silent.
+### Claude limits
+
+When Claude refuses a check because a limit is used up, the check does not fail. It goes back into the
+queue and no check starts until the limit resets:
+
+- The limits of a Claude plan: the 5-hour session, the week, and the limit of one model such as Opus.
+- The rate limit of an API key, and an overloaded Claude API, both after Claude Code's own retries.
+
+The Checks page, the sidebar badge and the queued checks say "Paused: Claude usage limit, resumes"
+with the time, and the day when it is not today. sieb goes on two minutes after the reset time Claude
+named, and after ten minutes at the earliest. Without one the time is marked as estimated: 30 minutes, then 60, then 120 for every further
+limit, until a check gets through. The pause applies to every worker and survives a restart of sieb.
+The worker stays online and keeps asking.
+
+**Resume now** on the Checks page ends the pause for everyone, for example after you raised the limit.
+Any signed-in user may press it, and sieb logs who did. If the limit still stands, the next check
+brings the pause back.
+
+A check that returns starts over, what it did before the limit is lost. Its panel counts the returns,
+so one check cannot hold the queue:
+
+| Returns | What happens |
+| --- | --- |
+| 1 and 2 | The check keeps its place |
+| From the 3rd | It waits behind the checks with fewer returns |
+| After the 10th | The next limit fails it with an error that names the limit. **Retry** queues the finding again |
+| After the 10th, while limits stop other checks too | It keeps returning, up to 50 times, so a limit of the plan does not fail a whole queue. Other checks count from the last check that ended done |
+
+Two cases differ: a check that had already filed its proposal is done, and a check you cancelled stays
+cancelled.
+
+Exhausted credits, a spend limit without a reset time and an invalid credential are no limits that
+reset. Neither is a refusal of the request itself, such as a context or an input that is too large, or
+extra usage that long context requires. Such a check fails with Claude's error and pauses nothing.
 
 ### Review the result
 
@@ -107,12 +182,169 @@ anyway**, which queues them regardless. The finding a proposal targets directly 
 
 ### Usage and cost
 
-The Usage section of the Checks page sums the ended checks of all users over the last 7 and 30
-days: number of checks, input, output and cache tokens, cost and average duration.
+The Usage section of the Checks page sums the checks of all users over three rolling windows: the
+last 5 hours and 7 days, the windows of a Claude plan, and the last 30 days.
+
+| Case | Counts as |
+| --- | --- |
+| A check that ended | One check at its end, with its own usage and run time |
+| A run a [Claude limit](#claude-limits) stopped, the check went back into the queue | No check. Its usage and run time count at the moment of the limit, since they counted against the plan |
+| The later run of that check | One check with the usage of that run alone |
+| A check that had filed its proposal when the limit came | One check, done. The limit adds no second usage |
+| A check cancelled while it waited after a limit | One cancelled check, and the usage of the stopped run |
+
+The average duration covers the done and failed checks that ran. The run time also covers cancelled
+checks and stopped runs.
 
 The cost is the estimate Claude Code reports for each run. With an API key that is what you are
 billed. With a subscription token it is the API-equivalent value of usage that counts against
-your plan limits.
+your plan limits. Runs whose worker reported nothing, such as a check that timed out, are missing
+from the tokens and the cost.
+
+Below the windows you see when a Claude limit was last reached and when the checks went on or who
+resumed them early, how often each limit was reached in the last 7 days, and the measured checks per
+5-hour window.
+
+sieb cannot read what is left of the subscription. The usage page in your Claude account is the place
+for the exact share. Other use of the same subscription, such as your own Claude sessions, is
+invisible to sieb.
+
+The chart shows checks, cost estimate or tokens per day and marks the days a limit was reached. Days
+start at midnight in the time zone of your browser, like every time sieb shows. Focus the chart to
+read the days with the arrow keys; a table with the same values is there for screen readers.
+
+**By model, effort and tier** splits a window by what the checks ran with. A check counts under the
+model that wrote the most output tokens, under its effort [setting](#settings) and under its
+[tier](#model-and-effort-by-risk). Both runs of an [escalation](#escalation) count: the first under its
+tier, the second in the row Escalation. Checks without these values show as "not recorded". Next to checks, tokens, cost and average duration it shows how
+the checks ended, as shares of those that were not cancelled:
+
+- **Proposal**: a proposal with a verdict and medium or high confidence.
+- **Unsure**: an inconclusive proposal, or one of low confidence.
+- **No proposal**: done without one.
+- **Failed**.
+
+The tier table also shows **Escalated**: the share of all ended checks of the tier that were checked
+once more. A tier with a high unsure or escalation rate saves little, because its checks run twice.
+
+### How long the queue takes
+
+Below the queue sieb shows the estimated time left, with what it rests on. The numbers are rounded.
+
+- **Run time**: the open checks, a running one in full, times the average duration of the last 7
+  days, or of the last 30 days without a finished check in that time.
+- **Claude limit**: the open checks against the measured checks per 5-hour window. The windows that
+  fill up are waited out, the checks of the last one take their run time. Checks already done since
+  the last known reset count against the current window.
+
+The larger of both is the estimate. Both start when a running [pause](#claude-limits) ends. Without a
+measured window only the run time counts, and without a finished check there is no estimate.
+
+Only hits of the 5-hour limit measure a window. It starts at the previous reset when Claude named one
+within the 5 hours before the hit, else 5 hours before the reset the hit named, whichever is later.
+Without any reset time nothing is measured. sieb counts the done and failed checks that ended between
+the start and the hit. A limit hit again in the same window, after an early resume, extends that
+window. The weekly and model limits, the API rate limit and an overloaded API measure nothing. The
+value is the median of the last five measured windows of the last 30 days. Because other use of the
+subscription is invisible, measured windows vary.
+
+### Settings
+
+**Auto-check settings** in the user menu, also linked on the Checks page, holds what every check runs
+with. The page exists while Auto-check is on. Any signed-in user may change it, like credentials. A
+change applies from the next check on. A running check keeps what it started with.
+
+Model and effort: an alias such as `opus` or a model id, and an effort level, for all checks or per
+[tier](#model-and-effort-by-risk), and the [escalation](#escalation). What **Default** leaves open comes
+from the worker's `SIEB_CHECKER_MODEL` and `SIEB_CHECKER_EFFORT`, without them from the account and
+from Claude Code.
+
+Web hosts: the hosts Claude may open with WebFetch.
+
+- **Worker decides**, the initial choice: the worker uses its `SIEB_CHECKER_WEB_DOMAINS`, or the
+  built-in hosts when that is not set. sieb sends no list.
+- **List below**: sieb sends its list with every check, and that list alone applies. It replaces
+  `SIEB_CHECKER_WEB_DOMAINS`, also where that one is shorter. The list is the built-in hosts without
+  the ones you switch off, plus up to 50 own hosts. With every host off, WebFetch reaches none but
+  the [documentation hosts](reference/auto-check-internals.md#web-access) Claude Code preapproves.
+
+Built-in hosts a new release adds join the list. The ones you switched off stay off.
+
+Every own host is a place a steered Claude can send what it read to, see
+[Security model](#security-model). sieb therefore takes public DNS names only, see
+[Hosts sieb accepts](reference/auto-check-internals.md#hosts-sieb-accepts). A wildcard such as
+`*.vendor.org` covers every subdomain, also ones that do not exist yet, so prefer the exact host.
+With [private access](#private-access) on, the page asks before a check may reach more hosts, because
+private code can then leave through them: for a new own host, for a built-in host that is switched on
+again, and for every switch between **Worker decides** and **List below**, since sieb does not know the
+hosts of the worker.
+
+Own hosts that were saved while private access was off do not take effect when it is turned on. sieb
+leaves them out of the list it sends, the rest applies. The page marks them **Not confirmed** and offers
+**Confirm hosts**.
+
+**Changes** lists who changed and confirmed what and when. The log is append-only. When somebody else saved in the
+meantime, your save is refused and your input stays until you load theirs. Leaving the page with
+unsaved changes asks first.
+
+### Model and effort by risk
+
+sieb sorts every check into a tier by the risk of its finding, the first that matches:
+
+| Tier | Findings |
+| --- | --- |
+| KEV | Listed as known exploited |
+| Critical or public | Severity critical, or any severity on a workload with exposure `public` |
+| High | Severity high, with exposure `gated`, `internal` or unknown |
+| Rest | Severity medium, low or unknown, with exposure `gated`, `internal` or unknown |
+
+The tier comes from the finding as it is when the check starts. A finding that covers several tags and
+workloads has the highest severity and exposure among them, so it gets the highest tier any of them
+would get. Without a [KEV source](deployment.md#kev-source) no finding is KEV listed, the KEV tier never
+matches, and the settings page says so.
+
+A tier may set a model, an effort, both or neither. What it leaves open comes from **Default**, each
+value on its own. Every tier starts open, so all checks run with the same settings until you change
+that. The column **Runs with** shows the result.
+
+The risk to watch is a wrong `not_affected`: accepting it mutes the alert. Before you put a cheaper model
+on a tier, run the same findings with both models and have somebody compare the proposals without
+knowing which model wrote them. The table below is a starting point for such a comparison. It is
+untested, sieb does not fill it in for you:
+
+| Tier | Model | Effort |
+| --- | --- | --- |
+| KEV | `opus` | `xhigh` |
+| Critical or public | `opus` | `high` |
+| High | `opus` | `high` |
+| Rest | `sonnet` | `medium` |
+
+### Escalation
+
+A check on a cheaper model that ends unsure is queued once more with a stronger one, initially `opus`
+with effort `high`. That happens when all of this holds:
+
+- The escalation is on. It is on initially and does nothing while every check runs on Opus.
+- The check is done and its proposal is inconclusive or of low confidence.
+- The proposal is still open and nobody decided the finding.
+- sieb's settings chose the model, it is not Opus, and the worker confirmed it. A model the worker's
+  environment or the account chose, or a report that does not match what sieb sent, never escalates.
+- The check is not an escalated one itself, and it would not run with the same model and effort again.
+
+The second check belongs to the same requester and takes the place of the first one in the limit of 500
+open checks, at the end of the queue. It gets the same prompt as the first and cannot see the first
+proposal.
+
+While it waits or runs, the review of the first proposal says "Being re-checked with a stronger model"
+with a link. You can wait, or decide anyway. When the second check is done, its proposal replaces the
+first one, which becomes superseded. In these cases the first proposal stays as it is:
+
+| Case | What happens |
+| --- | --- |
+| The second check fails, times out, is cancelled or files nothing | The first proposal stays open. One the second check filed before it failed stays open beside it |
+| The first proposal was accepted, rejected or replaced, or the finding was decided, resolved or lost access, before the second check starts | The second check is cancelled, its panel says why |
+| The escalation is switched off before the second check starts | The same |
+| One of these happens while the second check runs | Its proposal is filed as a separate one and stays open, so you see it even after you accepted the first. Once the finding is resolved, sieb refuses it |
 
 ## What a check can see
 
@@ -133,8 +365,9 @@ Claude gets:
   metadata of public images, for example to see whether a base image tag was rebuilt after a fix.
 - sieb's MCP tools, limited to the finding of the check, its CVE and its image, see
   [Auto-check tokens](reference/mcp.md#auto-check-tokens).
-- Web pages on a list of advisory, distro, source and registry hosts, and web search. The list
-  is in [Web access](reference/auto-check-internals.md#web-access).
+- Web pages on a list of advisory, distro, source and registry hosts, and web search. The built-in
+  list is in [Web access](reference/auto-check-internals.md#web-access), the one in force on the
+  [settings page](#settings).
 
 Claude does not get a shell, a registry or git credential, a running container, the cluster,
 images of other findings or files of the worker.
@@ -473,7 +706,8 @@ Decide this before you store the first credential.
 During an Auto-check, Claude reads the private images and the source code these credentials
 reach. What Claude reads is sent to Anthropic, like the rest of the check. Web requests and search
 queries Claude makes during the check can carry fragments of it to the hosts on the web list, see
-[Security model](#security-model).
+[Security model](#security-model). Any signed-in user can add hosts to that list on the
+[settings page](#settings), after a confirmation.
 
 Only add credentials for code your organization allows to share with Claude. Scope each one with
 a path prefix and a read-only token, as described below.
@@ -605,7 +839,7 @@ The fetcher then picks the commit:
    an image known only by digest.
 3. The default branch, which may differ from the code the image was built from.
 
-The Checks page shows the result as Source: the repository with the short commit, "at tag
+The check panel shows the result as Source: the repository with the short commit, "at tag
 v1.4.2" when a git tag was used, or "default branch". Claude is told the same, so it can weigh a
 default branch checkout accordingly. Set the two labels in your image build to get the exact
 commit.
@@ -688,7 +922,8 @@ Limits you should know before you decide what to connect:
 - The web host list narrows exfiltration, it does not close it. A steered Claude can put what it
   read into the path or query of a request to an allowed host, such as a GitHub URL, or into a
   search query. With private access, what it read includes your private images and source code.
-  Shorten the list with `SIEB_CHECKER_WEB_DOMAINS` to tighten this.
+  Shorten the list on the [settings page](#settings) or with `SIEB_CHECKER_WEB_DOMAINS` to tighten
+  this. Every host you add widens it, and any signed-in user can add one.
 - Everything Claude reads is sent to Anthropic. That is how the check works.
 - Inside one container every process runs as the same user. A memory corruption bug in one of
   the parsers, triggered by a crafted image file, could read the secrets that container holds.
@@ -719,12 +954,13 @@ probed, so its images always need a registry credential.
 
 ### A check failed
 
-The Checks page shows the error of a failed check. The common ones:
+The check panel shows the error of a failed check. The common ones:
 
 | Error | Cause | What to do |
 | --- | --- | --- |
 | Timed out: the worker sent no heartbeat for 120 seconds | The worker pod died or lost sieb during the check | Look for an eviction (full volume, memory limit) and at the worker port |
 | Timed out: the check ran longer than N seconds | The check passed `SIEB_CHECK_TIMEOUT_SECONDS` | Retry, or raise the timeout |
+| Claude reported an error: Credit balance is too low, or a spend limit | The Claude account has no money left, which no reset time lifts | Raise the limit or add credits, then Retry |
 | Claude timed out, or Claude reached the turn limit | The investigation did not finish in time or turns | Retry, or raise `SIEB_CHECK_TIMEOUT_SECONDS` or `SIEB_CHECK_MAX_TURNS` |
 | image pull failed | The registry did not serve the image | Read the registry's message after the colon; a deleted tag cannot be checked |
 | the image needs a registry credential, which only the fetcher container uses | Single-container worker and a private image | Run [two containers](#one-container-or-two) |
@@ -733,11 +969,12 @@ The Checks page shows the error of a failed check. The common ones:
 | The image is no longer public or covered by a registry credential | Access changed between queueing and the start | Check the credential, then Retry |
 | image export exceeds 4 GiB (your cap) | The primary image is larger than `SIEB_CHECKER_IMAGE_MAX_BYTES` | Raise the cap and the shared volume |
 | the fetcher is unreachable, or the shared workspace is not readable | The two containers do not fit together | Compare the local secret, `SIEB_FETCHER_URL`, the group and the shared mount with the manifests |
+| invalid claim: settings | The worker refuses a model, effort or host sieb sent, for example because its release has stricter host rules | Run sieb and the worker from the same release, or remove the host on the [settings page](#settings) |
 | cancelled or timed out in sieb | Someone cancelled the check | Retry if you still want it |
 | worker stopped | The pod was terminated during the check, for example by a rollout | Retry |
 
-A check that is done but has no proposal means Claude ended without filing one. Its reply on the
-Checks page usually says why.
+A check that is done but has no proposal means Claude ended without filing one. Its reply in the
+check panel usually says why.
 
 A check without source is not a failure. The prompt tells Claude why `source/` is missing, and
 the proposal lists the source under unknowns. The usual causes are a missing source label and

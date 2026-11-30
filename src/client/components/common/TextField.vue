@@ -19,6 +19,8 @@ const props = withDefaults(
     maxlength?: number
     /** Marks the input invalid for a message shown elsewhere, such as below a field group */
     invalid?: boolean
+    /** Shows the label to screen readers only, for a field a column header names */
+    labelHidden?: boolean
   }>(),
   {
     errors: () => [],
@@ -29,6 +31,7 @@ const props = withDefaults(
     mono: false,
     required: false,
     invalid: false,
+    labelHidden: false,
     maxlength: undefined,
   },
 )
@@ -58,7 +61,7 @@ defineExpose({ focus })
 
 <template>
   <div class="text-field">
-    <label :for="id" class="label">{{ label }}</label>
+    <label :for="id" :class="labelHidden ? 'visually-hidden' : 'label'">{{ label }}</label>
     <input
       :id="id"
       ref="input"

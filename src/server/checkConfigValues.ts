@@ -1,8 +1,11 @@
 import {
   DEFAULT_CHECK_MAX_TURNS,
+  DEFAULT_CHECK_RETENTION_DAYS,
   DEFAULT_CHECK_TIMEOUT_SECONDS,
   MAX_CHECK_MAX_TURNS,
+  MAX_CHECK_RETENTION_DAYS,
   MAX_CHECK_TIMEOUT_SECONDS,
+  MIN_CHECK_RETENTION_DAYS,
 } from '#core/checkLimits.ts'
 import { parseBoolean, parsePositiveInt } from '#server/configValues.ts'
 import { parseWorkerPort } from '#server/portConfigValues.ts'
@@ -69,6 +72,22 @@ const parseFetcherSecret = (
 
   return secret
 }
+
+/**
+ * Reads how long ended checks are kept, also while SIEB_CHECKS_ENABLED is off: checks from before
+ * stay subject to the retention.
+ * @param {Record<string, string | undefined>} env - Environment
+ * @returns {number} - Days
+ * @throws {Error} - When SIEB_CHECK_RETENTION_DAYS is out of range
+ */
+export const readCheckRetentionDays = (env: Record<string, string | undefined>): number =>
+  parsePositiveInt(
+    env.SIEB_CHECK_RETENTION_DAYS?.trim(),
+    'SIEB_CHECK_RETENTION_DAYS',
+    DEFAULT_CHECK_RETENTION_DAYS,
+    MAX_CHECK_RETENTION_DAYS,
+    MIN_CHECK_RETENTION_DAYS,
+  )
 
 /**
  * Reads the Auto-check settings. The worker files proposals through /mcp with a personal token

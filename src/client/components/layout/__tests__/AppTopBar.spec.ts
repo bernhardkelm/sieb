@@ -47,6 +47,23 @@ afterEach(() => {
   document.body.innerHTML = ''
 })
 
+describe('AppTopBar title', () => {
+  it('has a short form for narrow screens only where a route names one', async () => {
+    vi.mocked(fetchMcpInfo).mockRejectedValue(new Error('offline'))
+    const { wrapper, router } = await mountTopBar()
+
+    expect(wrapper.find('.title .short').exists()).toBe(false)
+    router.addRoute({
+      path: '/long',
+      component: { render: () => null },
+      meta: { title: 'A long title', shortTitle: 'Short' },
+    })
+    await router.push('/long')
+    expect(wrapper.get('.title .full').text()).toBe('A long title')
+    expect(wrapper.get('.title .short').text()).toBe('Short')
+  })
+})
+
 describe('AppTopBar user', () => {
   it('shows the username as plain text while the Claude integration is off', async () => {
     vi.mocked(fetchMcpInfo).mockResolvedValue({

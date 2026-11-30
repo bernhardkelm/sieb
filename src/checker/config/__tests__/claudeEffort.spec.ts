@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
+import { RUN_SETTINGS } from '#checker/__tests__/checkFixtures.ts'
 import { claudeArgs } from '#checker/claude/claudeInvocation.ts'
 import { parseClaudeEffort } from '#checker/config/claudeEffort.ts'
 
@@ -32,12 +33,13 @@ describe('claudeArgs effort', () => {
   it('passes --effort only when set', () => {
     const layout = LAYOUT as Parameters<typeof claudeArgs>[1]
 
-    expect(claudeArgs('x', layout, 1, [], 'opus', 'high').slice(-4)).toEqual([
-      '--model',
-      'opus',
-      '--effort',
-      'high',
-    ])
-    expect(claudeArgs('x', layout, 1, [], null, null)).not.toContain('--effort')
+    expect(
+      claudeArgs('x', layout, 1, {
+        ...RUN_SETTINGS,
+        model: { value: 'opus', source: 'sieb' },
+        effort: { value: 'high', source: 'worker' },
+      }).slice(-4),
+    ).toEqual(['--model', 'opus', '--effort', 'high'])
+    expect(claudeArgs('x', layout, 1, RUN_SETTINGS)).not.toContain('--effort')
   })
 })

@@ -122,7 +122,7 @@ export const createJwtVerifier =
       throw new OAuthError(OAuthErrorCode.InsufficientScope, 'Caller is not in the required group')
     }
 
-    const extra: Omit<McpCaller, 'scopes'> = {
+    const extra: Omit<McpCaller, 'scopes' | 'expiresAt'> = {
       actor,
       via: 'oauth',
       tokenId: null,

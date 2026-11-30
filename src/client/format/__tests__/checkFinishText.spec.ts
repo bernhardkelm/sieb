@@ -27,4 +27,32 @@ describe('checkFinishNotice', () => {
       'The worker gave no reason.',
     )
   })
+
+  it('names the proposal that counts after an escalated check', () => {
+    const check = buildCheck({
+      id: 5,
+      state: 'done',
+      escalates: { checkId: 1, stored: true, proposalId: 12 },
+    })
+
+    expect(checkFinishNotice({ ...check, proposalId: 13 })).toMatchObject({
+      description: 'Proposal #13, re-checked with a stronger model',
+      proposalId: 13,
+    })
+    expect(checkFinishNotice(check)).toMatchObject({
+      description: 'Proposal #12, its re-check filed no other',
+      proposalId: 12,
+    })
+    expect(checkFinishNotice({ ...check, state: 'cancelled', proposalId: 13 })).toMatchObject({
+      description: 'Proposal #12, its re-check was cancelled',
+      proposalId: 12,
+      failed: false,
+    })
+    expect(checkFinishNotice({ ...check, state: 'failed', error: 'Boom.' })).toEqual({
+      title: 'Re-check failed: CVE-2099-10001',
+      description: 'Boom. Proposal #12 is unchanged.',
+      proposalId: null,
+      failed: true,
+    })
+  })
 })

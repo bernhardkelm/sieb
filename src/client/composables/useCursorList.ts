@@ -119,8 +119,8 @@ export const useCursorList = (options: CursorListOptions): CursorList => {
 
   const cursor = useListCursor<string>({
     keys: options.keys,
-    findingIdOf: findingIdOfRowKey,
-    keyOfFinding: findingRowKey,
+    entryIdOf: findingIdOfRowKey,
+    keyOfEntry: findingRowKey,
     rowOf: rowByKey,
     paused: options.paused,
     handleKey: (event, scope) => {

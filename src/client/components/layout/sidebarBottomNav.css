@@ -52,10 +52,7 @@
     position: absolute;
     bottom: calc(100% - var(--space-2));
     left: calc(100% - var(--space-1-5));
-    min-width: calc(var(--space-base) * 4);
     margin: 0;
-    padding: 0 var(--space-1);
-    line-height: calc(var(--space-base) * 4);
   }
 
   .shortcut {
@@ -65,6 +62,12 @@
 
 /* phones: short labels, the full label stays the accessible name */
 @media (max-width: 639px) {
+  /* grows to the left, the last tab ends at the screen edge */
+  .badge {
+    right: calc(var(--space-base) * -4);
+    left: auto;
+  }
+
   .label.replaced {
     position: absolute;
     width: 1px;

@@ -4,7 +4,8 @@ import { defineComponent, h, type Component } from 'vue'
 
 import type { ProposalDetail, ProposalRelatedFacts } from '#core/proposalApiTypes.ts'
 import { buildDecision } from '#core/__tests__/coreBuilders.ts'
-import type { CheckCreateResponse, ChecksResponse } from '#core/check.ts'
+import type { ChecksResponse } from '#core/check.ts'
+import type { CheckCreateResponse } from '#core/checkQueueing.ts'
 import { buildCheck, buildChecksResponse } from '@/__tests__/checkBuilders'
 import { mountWithRouter, type RoutedMount } from '@/__tests__/mountWithRouter'
 import {

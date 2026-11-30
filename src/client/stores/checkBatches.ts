@@ -1,4 +1,4 @@
-import type { CheckCreateResponse } from '#core/check.ts'
+import type { CheckCreateResponse } from '#core/checkQueueing.ts'
 import { MAX_CHECK_FINDINGS } from '#core/checkLimits.ts'
 
 export interface CheckBatchFailure {

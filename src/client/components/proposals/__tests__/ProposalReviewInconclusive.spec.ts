@@ -2,9 +2,10 @@ import { flushPromises, type VueWrapper } from '@vue/test-utils'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import type { ProposalAcceptResponse, ProposalDetail } from '#core/proposalApiTypes.ts'
-import type { CheckCreateResponse, ChecksResponse } from '#core/check.ts'
+import type { ChecksResponse } from '#core/check.ts'
+import type { CheckCreateResponse } from '#core/checkQueueing.ts'
 import { buildCheck, buildChecksResponse } from '@/__tests__/checkBuilders'
-import { mountWithProviders } from '@/__tests__/mountWithProviders'
+import { mountOnAppRoutes } from '@/__tests__/mountOnAppRoutes'
 import {
   buildDecisionView,
   buildImageFacts,
@@ -48,7 +49,8 @@ const review = async (
   detail: ProposalDetail = buildInconclusiveDetail(),
 ): Promise<HTMLElement> => {
   vi.mocked(fetchProposalDetail).mockResolvedValue(detail)
-  wrapper = mountWithProviders(ProposalReview, { proposalId: 7 })
+  wrapper = (await mountOnAppRoutes(ProposalReview, { proposalId: 7 }, '/inbox/proposals/7'))
+    .wrapper
   useChecksStore().response = checks
   await flushPromises()
   return wrapper.get<HTMLElement>('.proposal-review').element

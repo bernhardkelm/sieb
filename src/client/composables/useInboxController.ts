@@ -59,8 +59,8 @@ export const useInboxController = (focusSearch: () => void): InboxController => 
 
   const cursor = useListCursor<string>({
     keys,
-    findingIdOf: listed.findingIdOf,
-    keyOfFinding: listed.keyOfFinding,
+    entryIdOf: listed.findingIdOf,
+    keyOfEntry: listed.keyOfFinding,
     rowOf,
     multiselect: true,
     paused: () => dialogs.acceptOpen.value || dialogs.rejectOpen.value,

@@ -70,6 +70,17 @@ describe('readMetricsInput', () => {
         finished: { done: 0, failed: 0, cancelled: 0 },
         durationSecondsSum: 0,
         durationCount: 0,
+        limitHits: {
+          session: 0,
+          weekly: 0,
+          opus: 0,
+          sonnet: 0,
+          fable: 0,
+          usage: 0,
+          rate_limit: 0,
+          overloaded: 0,
+        },
+        paused: false,
         workerOnline: null,
       },
     })

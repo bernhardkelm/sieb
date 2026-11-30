@@ -17,6 +17,7 @@ export interface SeededState {
   reviewProposalId: number
   inconclusiveProposalId: number
   runningCheckId: number
+  detailCheckId: number // ended check with a proposal, for the detail shot
   panelFindingId: number // own image, KEV listed and public, already seen
   reopenedDecisionId: number
 }
@@ -141,6 +142,7 @@ export const seedState = async (api: SiebApi, otherUser: string): Promise<Seeded
     reviewProposalId: await openProposalId(api, 'CVE-2099-91600', IMAGE.nginx),
     inconclusiveProposalId: await openProposalId(api, 'CVE-2099-55414', IMAGE.demoWorker),
     runningCheckId: checks.runningCheckId,
+    detailCheckId: checks.detailCheckId,
     panelFindingId: id('CVE-2099-34648', IMAGE.demoWorker),
     reopenedDecisionId: await decisionId(api, 'CVE-2099-94125'),
   }

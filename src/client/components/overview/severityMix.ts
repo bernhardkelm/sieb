@@ -1,5 +1,6 @@
 import type { SeverityCounts } from '#core/overviewStats.ts'
 import { formatCount } from '@/format/count'
+import { formatShare } from '@/format/share'
 
 export type SeverityKey = keyof SeverityCounts
 
@@ -25,19 +26,6 @@ const ORDER: { key: SeverityKey; label: string }[] = [
  * @returns {string} - CSS var() reference
  */
 export const severityColor = (key: SeverityKey): string => `var(--color-severity-${key})`
-
-/**
- * Formats a share as a whole percentage, a non-zero share below one percent as "<1%".
- * @param {number} share - Share from 0 to 1
- * @returns {string} - Percentage
- */
-export const formatShare = (share: number): string => {
-  if (share > 0 && share < 0.01) {
-    return '<1%'
-  }
-
-  return `${Math.round(share * 100)}%`
-}
 
 /**
  * Splits the open findings into segments from critical to unknown, severities without findings

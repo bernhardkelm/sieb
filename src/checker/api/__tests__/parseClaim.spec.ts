@@ -31,6 +31,23 @@ describe('parseClaim', () => {
     expect(rejected({ imageRef: 'registry:5000/team/app:1.2', imageDigest: DIGEST })).toBeNull()
   })
 
+  it('refuses the whole claim for unsafe settings', () => {
+    const settings = { model: null, effort: null, webHosts: null }
+
+    expect(rejected({ settings })).toBeNull()
+    expect(rejected({ settings: null })).toBeNull()
+    expect(rejected({ settings: {} })).toBe('settings')
+    expect(rejected({ settings: { ...settings, webhosts: ['a.org'] } })).toBe('settings')
+    expect(rejected({ settings: { ...settings, webHosts: [] } })).toBeNull()
+    expect(rejected({ settings: { ...settings, model: '--help' } })).toBe('settings')
+    expect(rejected({ settings: { ...settings, effort: 'extreme' } })).toBe('settings')
+    for (const host of ['localhost', '10.0.0.1', '*', 'a.org),Bash(*', 'xn--a-b.org', 5]) {
+      expect(rejected({ settings: { ...settings, webHosts: ['nvd.nist.gov', host] } })).toBe(
+        'settings',
+      )
+    }
+  })
+
   it('rejects mcp URLs other than http and https', () => {
     expect(rejected({ mcpUrl: 'file:///etc/passwd' })).toBe('mcpUrl')
     expect(rejected({ mcpUrl: 'javascript:alert(1)' })).toBe('mcpUrl')

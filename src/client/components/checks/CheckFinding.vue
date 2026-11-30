@@ -1,23 +1,25 @@
 <script setup lang="ts">
-import { RouterLink } from 'vue-router'
+import { computed } from 'vue'
+import { RouterLink, useRoute } from 'vue-router'
 
 import type { CheckView } from '#core/check.ts'
 import ImageName from '@/components/common/ImageName.vue'
-import { FINDING_QUERY, ROUTE_NAMES } from '@/router/routeNames'
+import { withQueryParam } from '@/router/queryParam'
+import { FINDING_QUERY } from '@/router/routeNames'
 
-defineProps<{
+const props = defineProps<{
   check: CheckView
 }>()
+
+const route = useRoute()
+const findingRoute = computed(() => ({
+  query: withQueryParam(route.query, FINDING_QUERY, String(props.check.findingId)),
+}))
 </script>
 
 <template>
   <span class="check-finding">
-    <RouterLink
-      class="vuln-id"
-      :to="{ name: ROUTE_NAMES.CHECKS, query: { [FINDING_QUERY]: String(check.findingId) } }"
-    >
-      {{ check.vulnId }}
-    </RouterLink>
+    <RouterLink class="vuln-id" :to="findingRoute">{{ check.vulnId }}</RouterLink>
     <span class="image"><ImageName :image-ref="check.imageRef" /></span>
   </span>
 </template>

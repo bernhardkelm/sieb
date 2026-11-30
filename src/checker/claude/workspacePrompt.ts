@@ -1,4 +1,4 @@
-import type { WorkerClaim } from '#core/check.ts'
+import type { WorkerClaim } from '#core/workerProtocol.ts'
 import type { CheckedSource } from '#core/privateAccess.ts'
 import type {
   PreparedCheck,

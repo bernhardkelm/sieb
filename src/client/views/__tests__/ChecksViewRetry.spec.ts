@@ -1,18 +1,24 @@
 import { flushPromises, type VueWrapper } from '@vue/test-utils'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-import type { CheckCreateResponse, ChecksResponse, CheckUsageWindow } from '#core/check.ts'
+import type { ChecksResponse } from '#core/check.ts'
+import type { CheckCreateResponse } from '#core/checkQueueing.ts'
 import { buildCheck, buildChecksResponse } from '@/__tests__/checkBuilders'
-import { mountOnAppRoutes } from '@/__tests__/mountOnAppRoutes'
-import { createChecks, fetchChecks } from '@/api/checksApi'
+import { mountChecks } from '@/__tests__/mountChecks'
+import { stubWindowLayout, type WindowLayout } from '@/__tests__/windowLayout'
+import { createChecks, fetchCheckHistory, fetchChecks } from '@/api/checksApi'
 import { useChecksStore } from '@/stores/checksStore'
 import { notifyNotice, notifySuccess } from '@/toast/toastManager'
-import ChecksView from '@/views/ChecksView.vue'
 
 vi.mock('@/api/checksApi', () => ({
   fetchChecks: vi.fn<() => Promise<ChecksResponse>>(),
+  fetchCheckHistory: vi.fn<typeof fetchCheckHistory>(),
+  fetchCheckDetail: vi.fn<() => Promise<never>>(() => new Promise(() => {})),
   createChecks: vi.fn<(ids: number[]) => Promise<CheckCreateResponse>>(),
   cancelCheck: vi.fn<(id: number) => Promise<void>>(),
+}))
+vi.mock('@/api/checkUsageApi', () => ({
+  fetchCheckUsage: vi.fn<() => Promise<never>>(() => new Promise(() => {})),
 }))
 vi.mock('@/toast/toastManager', () => ({
   notifyError: vi.fn<(title: string, error: unknown) => void>(),
@@ -26,6 +32,7 @@ const FAILED = buildCheck({
   vulnId: 'CVE-2099-10006',
   state: 'failed',
   position: null,
+  finishedAt: '2026-06-01T11:58:00.000Z',
   error: 'boom',
 })
 const CANCELLED = buildCheck({
@@ -34,27 +41,25 @@ const CANCELLED = buildCheck({
   vulnId: 'CVE-2099-10007',
   state: 'cancelled',
   position: null,
+  finishedAt: '2026-06-01T11:57:00.000Z',
 })
-const DONE = buildCheck({ id: 3, findingId: 8, state: 'done', position: null, proposalId: 4 })
-const OLDER_FAILED = buildCheck({ id: 0, findingId: 8, state: 'failed', position: null })
-
-/**
- * Builds a usage window.
- * @param {Partial<CheckUsageWindow>} overrides - Fields to set
- * @returns {CheckUsageWindow} - Window
- */
-const usageWindow = (overrides: Partial<CheckUsageWindow>): CheckUsageWindow => ({
-  days: 7,
-  checks: 0,
-  withUsage: 0,
-  inputTokens: 0,
-  outputTokens: 0,
-  cacheTokens: 0,
-  costUsd: null,
-  averageDurationMs: null,
-  ...overrides,
+const DONE = buildCheck({
+  id: 3,
+  findingId: 8,
+  state: 'done',
+  position: null,
+  proposalId: 4,
+  finishedAt: '2026-06-01T11:56:00.000Z',
+})
+const OLDER_FAILED = buildCheck({
+  id: 4,
+  findingId: 8,
+  state: 'failed',
+  position: null,
+  finishedAt: '2026-06-01T11:55:00.000Z',
 })
 
+let layout: WindowLayout
 let wrapper: VueWrapper | null = null
 
 /**
@@ -64,12 +69,13 @@ let wrapper: VueWrapper | null = null
  */
 const mountView = async (answer: ChecksResponse): Promise<VueWrapper> => {
   vi.mocked(fetchChecks).mockResolvedValue(answer)
-  wrapper = (await mountOnAppRoutes(ChecksView)).wrapper
-  await flushPromises()
+  vi.mocked(fetchCheckHistory).mockResolvedValue({ checks: answer.recent, next: null })
+  wrapper = (await mountChecks()).wrapper
   return wrapper
 }
 
 beforeEach(() => {
+  layout = stubWindowLayout(32)
   Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => 'visible' })
   vi.mocked(fetchChecks).mockReset()
   vi.mocked(createChecks).mockReset()
@@ -81,6 +87,7 @@ afterEach(() => {
   useChecksStore().stopPolling()
   wrapper?.unmount()
   wrapper = null
+  layout.restore()
 })
 
 describe('ChecksView retry', () => {
@@ -93,7 +100,7 @@ describe('ChecksView retry', () => {
     expect(buttons.map((button) => button.attributes('data-retry-check'))).toEqual(['1', '2'])
     expect(buttons[0]?.element.tagName).toBe('BUTTON')
     expect(buttons[0]?.attributes('aria-label')).toBe('Retry the Auto-check of CVE-2099-10006')
-    expect(buttons[0]?.attributes('tabindex')).toBeUndefined()
+    expect(buttons[0]?.attributes('tabindex')).toBe('-1')
   })
 
   it('re-queues the finding through POST /api/checks with the usual toast', async () => {
@@ -132,50 +139,5 @@ describe('ChecksView retry', () => {
     await button.trigger('click')
     await flushPromises()
     expect(createChecks).not.toHaveBeenCalled()
-  })
-})
-
-describe('ChecksView usage', () => {
-  it('shows both windows with tokens, the labelled cost estimate and the average duration', async () => {
-    const view = await mountView(
-      buildChecksResponse({
-        recent: [DONE],
-        usage: {
-          last7Days: usageWindow({ checks: 2, inputTokens: 12_345, costUsd: 0.42 }),
-          last30Days: usageWindow({
-            days: 30,
-            checks: 9,
-            withUsage: 8,
-            inputTokens: 98_000,
-            outputTokens: 4_100,
-            cacheTokens: 250_000,
-            costUsd: 3.5,
-            averageDurationMs: 187_000,
-          }),
-        },
-      }),
-    )
-    const rows = view
-      .get('[aria-labelledby="checks-usage"]')
-      .findAll('tbody tr')
-      .map((row) => row.findAll('th, td').map((cell) => cell.text()))
-
-    expect(rows).toEqual([
-      ['Checks', '2', '9'],
-      ['Input tokens', '12.3K', '98K'],
-      ['Output tokens', '0', '4,100'],
-      ['Cache tokens', '0', '250K'],
-      ['Cost, API-equivalent estimate', '$0.42', '$3.50'],
-      ['Average duration', 'none', '3m 07s'],
-    ])
-    expect(view.get('[aria-labelledby="checks-usage"]').text()).toContain(
-      'counted against plan limits with a subscription',
-    )
-  })
-
-  it('leaves the summary out when the server sends none', async () => {
-    const view = await mountView(buildChecksResponse({ recent: [DONE] }))
-
-    expect(view.find('[aria-labelledby="checks-usage"]').exists()).toBe(false)
   })
 })

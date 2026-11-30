@@ -68,6 +68,7 @@ export const callerFromAuthInfo = (authInfo: AuthInfo | undefined): McpCaller =>
     tokenId,
     clientLabel,
     scopes: (authInfo?.scopes ?? []).filter((scope) => SCOPES.includes(scope)) as McpScope[],
+    expiresAt: authInfo?.expiresAt ?? null,
     check: readCheckScope(extra.check),
   }
 }

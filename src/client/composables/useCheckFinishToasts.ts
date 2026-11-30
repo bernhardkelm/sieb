@@ -11,9 +11,9 @@ import { notifyError, notifySuccess, notifyWithAction } from '@/toast/toastManag
 
 /**
  * Shows a toast whenever the checks poll sees an Auto-check of the acting user end: done with a
- * Review action that opens its proposal, done without a proposal, or failed with its reason.
- * Checks that ended before the first answer and cancelled checks stay silent. Call once, from
- * the app shell.
+ * Review action that opens its proposal, done without a proposal, or failed with its reason. Which
+ * checks are announced is up to the tracker, an escalated check speaks for the first one. Call once,
+ * from the app shell.
  * @returns {void}
  */
 export const useCheckFinishToasts = (): void => {
@@ -24,7 +24,7 @@ export const useCheckFinishToasts = (): void => {
 
   /**
    * Shows the toast of one ended check.
-   * @param {CheckView} check - Done or failed check
+   * @param {CheckView} check - Announced check
    * @returns {void}
    */
   const announce = (check: CheckView): void => {

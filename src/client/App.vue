@@ -14,7 +14,7 @@ onWriteSessionExpired(() => {
 
 <template>
   <TooltipProvider :delay-duration="400">
-    <ToastProvider :toast-manager="toast" :duration="4000" swipe-direction="right">
+    <ToastProvider :toast-manager="toast" swipe-direction="right">
       <AppShell>
         <RouterView />
       </AppShell>

@@ -13,7 +13,7 @@ import type { StatsResponse } from '#core/statsApiTypes.ts'
 import type { FindingView } from '#core/findingView.ts'
 import { buildProposalInput, PROPOSER } from '#core/__tests__/proposalBuilders.ts'
 import { DEFAULT_PUBLIC_REGISTRIES } from '#core/registryHost.ts'
-import { createProposal } from '#server/db/createProposal.ts'
+import { fileProposal } from '#server/db/__tests__/fileProposal.ts'
 import type { AppEnv } from '#server/http/AppEnv.ts'
 import type { AppDeps } from '#server/http/createApp.ts'
 import {
@@ -42,7 +42,7 @@ const appWithProposal = async (): Promise<{
     throw new Error('inbox is empty')
   }
 
-  const result = createProposal(
+  const result = fileProposal(
     deps.db,
     buildProposalInput({ vulnId: finding.vulnId, imageRefs: [finding.imageRef] }),
     { proposer: PROPOSER, publicRegistries: DEFAULT_PUBLIC_REGISTRIES, now: TEST_NOW },

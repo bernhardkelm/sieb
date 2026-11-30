@@ -1,4 +1,4 @@
-import type { CheckUsage } from '#core/check.ts'
+import type { CheckUsage } from '#core/checkUsage.ts'
 import { cleanModels } from '#core/checkUsageValidation.ts'
 import { isPlainObject } from '#core/isPlainObject.ts'
 

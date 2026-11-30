@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { describe, expect, it, vi } from 'vitest'
 
-import type { WorkerClaim, WorkerResult } from '#core/check.ts'
+import type { WorkerClaim, WorkerResult } from '#core/workerProtocol.ts'
 import { CLAIM } from '#checker/__tests__/checkFixtures.ts'
 import { InvalidClaimError } from '#checker/api/parseClaim.ts'
 import type { WorkerApi } from '#checker/api/workerApi.ts'
@@ -17,10 +17,10 @@ const DONE: WorkerResult = {
 
 /**
  * Runs the loop over a scripted sequence of claim answers, stopping once the script is used up.
- * @param {(() => Promise<WorkerClaim | null>)[]} answers - Claim answers in order
+ * @param {(() => ReturnType<WorkerApi['claim']>)[]} answers - Claim answers in order
  * @returns {Promise<{ sleeps: number[], checks: WorkerClaim[], results: unknown[] }>} - Recorded calls
  */
-const runScripted = async (answers: (() => Promise<WorkerClaim | null>)[]) => {
+const runScripted = async (answers: (() => ReturnType<WorkerApi['claim']>)[]) => {
   const stop = new AbortController()
   const sleeps: number[] = []
   const checks: WorkerClaim[] = []
@@ -52,7 +52,7 @@ const runScripted = async (answers: (() => Promise<WorkerClaim | null>)[]) => {
     check: async (claim) => {
       checks.push(claim)
 
-      return DONE
+      return { result: DONE, delivered: true }
     },
     log: () => undefined,
   })
@@ -98,6 +98,18 @@ describe('runWorkerLoop', () => {
     expect(results).toEqual([
       [9, expect.objectContaining({ status: 'failed', error: 'invalid claim: imageRef' })],
     ])
+  })
+
+  it('keeps polling within a minute during a pause and claims right after it', async () => {
+    const { sleeps, checks } = await runScripted([
+      async () => ({ pausedMs: 3600_000 }),
+      async () => ({ pausedMs: 4000 }),
+      async () => CLAIM,
+      async () => null,
+    ])
+
+    expect(sleeps).toEqual([60_000, 4000, 10_000])
+    expect(checks).toHaveLength(1)
   })
 
   it('caps the backoff at five minutes', () => {

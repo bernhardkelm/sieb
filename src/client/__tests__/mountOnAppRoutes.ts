@@ -4,7 +4,7 @@ import { TooltipProvider } from 'reka-ui'
 import { defineComponent, h, type Component } from 'vue'
 import { createMemoryHistory, createRouter, type Router } from 'vue-router'
 
-import { PROPOSAL_PARAM, ROUTE_NAMES } from '@/router/routeNames'
+import { CHECK_PARAM, PROPOSAL_PARAM, ROUTE_NAMES } from '@/router/routeNames'
 
 export interface AppRoutesMount {
   wrapper: VueWrapper
@@ -15,7 +15,7 @@ const EMPTY = { render: () => null }
 
 /**
  * Mounts a component inside the tooltip provider with a fresh Pinia, on a memory router with the
- * app paths of the Checks, Access, Triage, Inbox and proposal routes, so links resolve as in the app.
+ * app paths of the Checks, check, Auto-check settings, Access, Triage, Inbox and proposal routes, so links resolve as in the app.
  * @param {Component} component - Component under test
  * @param {Record<string, unknown>} props - Its props
  * @param {string} path - Starting path
@@ -30,7 +30,13 @@ export const mountOnAppRoutes = async (
   const router = createRouter({
     history: createMemoryHistory(),
     routes: [
-      { path: '/checks', name: ROUTE_NAMES.CHECKS, component: EMPTY },
+      {
+        path: '/checks',
+        name: ROUTE_NAMES.CHECKS,
+        component: EMPTY,
+        children: [{ path: `:${CHECK_PARAM}(\\d+)`, name: ROUTE_NAMES.CHECK, component: EMPTY }],
+      },
+      { path: '/check-settings', name: ROUTE_NAMES.CHECK_SETTINGS, component: EMPTY },
       { path: '/access', name: ROUTE_NAMES.ACCESS, component: EMPTY },
       { path: '/triage', name: ROUTE_NAMES.TRIAGE, component: EMPTY },
       {

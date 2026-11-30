@@ -43,6 +43,7 @@ export const ICON_PATHS = {
     'M11 8a3 3 0 1 1-6 0 3 3 0 0 1 6 0z',
     'M8 1.5v1.5M8 13v1.5M1.5 8H3M13 8h1.5M3.4 3.4l1 1M11.6 11.6l1 1M3.4 12.6l1-1M11.6 4.4l1-1',
   ],
+  pause: ['M6 4v8M10 4v8'],
   triage: ['M2.5 3h11L9.25 8v4.5l-2.5 1.5V8z'],
   user: ['M10.5 5.5a2.5 2.5 0 1 1-5 0 2.5 2.5 0 0 1 5 0z', 'M3 13.5c.5-2.6 2.5-4 5-4s4.5 1.4 5 4'],
 } as const satisfies Record<string, readonly string[]>

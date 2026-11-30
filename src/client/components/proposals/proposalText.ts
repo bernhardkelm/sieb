@@ -4,7 +4,6 @@ import { isDecidableVerdict, type ProposalState, type ProposalVerdict } from '#c
 import { isUpstreamPendingFix } from '#core/proposalFixUpstream.ts'
 import type { ProposalView } from '#core/proposalView.ts'
 import { JUSTIFICATION_LABELS } from '@/format/labels'
-import { proposalClientLabel } from '@/format/proposalClientLabel'
 import { PROPOSAL_STATE_LABELS, RESOLUTION_LABELS, VERDICT_LABELS } from '@/format/proposalLabels'
 
 const SAFE_PROTOCOLS = ['http:', 'https:']
@@ -35,15 +34,6 @@ export const verdictLabel = (
 
   return `${label} · ${text.charAt(0).toLowerCase()}${text.slice(1)}`
 }
-
-/**
- * Returns who proposed and through which client.
- * @param {Pick<ProposalView, 'proposedBy' | 'clientKind' | 'agent' | 'clientLabel'>} proposal - Proposer fields
- * @returns {string} - Such as "Proposed by alice via Claude Code (CLI)"
- */
-export const proposerLine = (
-  proposal: Pick<ProposalView, 'proposedBy' | 'clientKind' | 'agent' | 'clientLabel'>,
-): string => `Proposed by ${proposal.proposedBy} via ${proposalClientLabel(proposal)}`
 
 /** How an inconclusive proposal closed by the reviewer reads, it was never accepted as proposed */
 const INCONCLUSIVE_CLOSED: Partial<Record<ProposalState, string>> = {

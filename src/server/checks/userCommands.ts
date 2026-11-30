@@ -1,12 +1,14 @@
-import type { CheckCreateResponse } from '#core/check.ts'
+import type { CheckCreateResponse } from '#core/checkQueueing.ts'
 import type { CheckContext } from '#server/checks/checkContext.ts'
 import { endLogLines } from '#server/checks/checkLogLines.ts'
+import { resumeLogLine } from '#server/checks/limitLogLines.ts'
 import { expireAndLog } from '#server/checks/readChecks.ts'
-import { getCheck, listOpenChecks } from '#server/db/checkRepository.ts'
-import { toCheckView } from '#server/db/checkRows.ts'
+import { getCheck } from '#server/db/checkRepository.ts'
+import { listOpenCheckViews } from '#server/db/checkViews.ts'
 import { CANCELLED, endCheck } from '#server/db/endCheck.ts'
 import { getFinding } from '#server/db/findingRepository.ts'
 import { queueChecks } from '#server/db/queueChecks.ts'
+import { clearPause, readPause } from '#server/db/limitHits.ts'
 import { logSafe } from '#server/logSafe.ts'
 
 export type CancelResult = 'cancelled' | 'not_found' | 'finished'
@@ -56,11 +58,7 @@ export const queueForUser = (
     },
     context.clock(),
   )
-  const positions = new Map(
-    listOpenChecks(context.db)
-      .filter((check) => check.state === 'queued')
-      .map((check, index) => [check.id, index + 1]),
-  )
+  const queuedIds = new Set(queued.map((check) => check.id))
 
   if (queued.length > 0) {
     context.log(
@@ -69,7 +67,7 @@ export const queueForUser = (
   }
 
   return {
-    queued: queued.map((check) => toCheckView(check, positions.get(check.id) ?? null)),
+    queued: listOpenCheckViews(context.db).filter((check) => queuedIds.has(check.id)),
     skipped,
   }
 }
@@ -102,4 +100,19 @@ export const cancelForUser = (context: CheckContext, actor: string, id: number):
   }
 
   return 'cancelled'
+}
+
+/**
+ * Ends the pause after a Claude limit, so the next claim gets a check again. Does nothing without a pause.
+ * @param {CheckContext} context - Check context
+ * @param {string} actor - Resuming user
+ * @returns {void}
+ */
+export const resumeForUser = (context: CheckContext, actor: string): void => {
+  const now = context.clock()
+  const pause = readPause(context.db, now)
+
+  if (pause !== null && clearPause(context.db, actor, now)) {
+    context.log(resumeLogLine(pause, actor))
+  }
 }

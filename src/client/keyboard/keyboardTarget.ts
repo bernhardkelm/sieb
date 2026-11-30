@@ -52,13 +52,13 @@ export const shortcutScope = (target: EventTarget | null): 'page' | 'panel' | 'o
 }
 
 /**
- * Returns whether a key press targets a control other than a list row, such as a button, link
- * or tab, where Enter and Space belong to the control.
+ * Returns whether a key press targets a control other than a list row, such as a button, link,
+ * disclosure or tab, where Enter and Space belong to the control.
  * @param {EventTarget | null} target - Event target
- * @returns {boolean} - True inside buttons, links and tabs
+ * @returns {boolean} - True inside buttons, links, summaries and tabs
  */
 export const isControlTarget = (target: EventTarget | null): boolean =>
-  target instanceof Element && target.closest('button, a[href], [role="tab"]') !== null
+  target instanceof Element && target.closest('button, a[href], summary, [role="tab"]') !== null
 
 /**
  * Returns whether a key press targets a list or nothing in particular, where list chords such as

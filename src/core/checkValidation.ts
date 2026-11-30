@@ -1,21 +1,26 @@
 import type { ValidationIssue } from '#core/errorApiTypes.ts'
-import {
-  CHECK_PHASES,
-  type CheckCreateRequest,
-  type CheckPhase,
-  type WorkerHeartbeat,
-  type WorkerResult,
-} from '#core/check.ts'
+import { CHECK_PHASES, type CheckPhase } from '#core/check.ts'
+import type { CheckCreateRequest } from '#core/checkQueueing.ts'
+import type { WorkerHeartbeat, WorkerResult } from '#core/workerProtocol.ts'
 import {
   capText,
+  MAX_CHECK_DURATION_MS,
   MAX_CHECK_ERROR_LENGTH,
   MAX_CHECK_FINDINGS,
   MAX_CHECK_REPLY_LENGTH,
 } from '#core/checkLimits.ts'
+import { readRunSettings } from '#core/checkRunSettingsValidation.ts'
 import { readCheckUsage } from '#core/checkUsageValidation.ts'
 import { readCheckedSource } from '#core/checkedSourceValidation.ts'
 import { readPulledDigests } from '#core/pulledDigestValidation.ts'
+import { readReportedLimit } from '#core/usageLimitValidation.ts'
 import type { Validation } from '#core/validation.ts'
+
+const RESULT_STATUSES = [
+  'done',
+  'failed',
+  'limited',
+] as const satisfies readonly WorkerResult['status'][]
 
 /**
  * Validates the body of POST /api/checks: 1 to MAX_CHECK_FINDINGS positive integer ids, repeated
@@ -94,20 +99,21 @@ const readOptionalText = (
 }
 
 /**
- * Validates the body of a worker result. Error and reply are cut to their limits instead of
- * refused, so an overlong reply never leaves the check running until it times out. A source is
- * kept only when present, so a result of an older worker reads as before.
+ * Validates the body of a worker result. Error, reply, duration and usage are cut to their limits
+ * instead of refused, so an overlong reply never leaves the check running until it times out. A source and
+ * a settings report are kept only when present, a limit only with the status limited.
  * @param {Record<string, unknown>} raw - Parsed request body
  * @returns {Validation<WorkerResult>} - Result, or the errors
  */
 export const validateWorkerResult = (raw: Record<string, unknown>): Validation<WorkerResult> => {
   const errors: ValidationIssue[] = []
-  const status = raw.status === 'done' || raw.status === 'failed' ? raw.status : null
+  const status = RESULT_STATUSES.find((known) => known === raw.status) ?? null
   const error = readOptionalText(raw.error, 'error', MAX_CHECK_ERROR_LENGTH, errors)
   const reply = readOptionalText(raw.reply, 'reply', MAX_CHECK_REPLY_LENGTH, errors)
   const usage = readCheckUsage(raw.usage, errors)
   const pulled = readPulledDigests(raw, errors)
   const source = readCheckedSource(raw.source, errors)
+  const settings = readRunSettings(raw.settings, errors)
   const durationMs = raw.durationMs
 
   if (status === null) {
@@ -128,11 +134,14 @@ export const validateWorkerResult = (raw: Record<string, unknown>): Validation<W
       status,
       error:
         status === 'failed' ? (error ?? 'The worker reported a failure without a reason.') : null,
-      durationMs: durationMs as number,
+      durationMs: Math.min(durationMs as number, MAX_CHECK_DURATION_MS),
       usage,
       reply,
       ...pulled,
       ...(source === undefined ? {} : { source }),
+      ...(settings === undefined ? {} : { settings }),
+      ...(status === 'limited' ? { limit: readReportedLimit(raw.limit) } : {}),
+      ...(Number.isSafeInteger(raw.attempt) ? { attempt: raw.attempt as number } : {}),
     },
   }
 }

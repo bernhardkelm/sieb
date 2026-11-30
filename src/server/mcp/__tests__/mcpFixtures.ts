@@ -7,6 +7,7 @@ import { recordKevSuccess } from '#server/db/kevFeedRepository.ts'
 import { MEMORY_DB, openDatabase } from '#server/db/openDatabase.ts'
 import { finishSyncRun, startSyncRun } from '#server/db/syncRunRepository.ts'
 import { buildSnapshot, NGINX, REDIS } from '#server/db/__tests__/dbFixtures.ts'
+import { seedToken } from '#server/db/__tests__/tokenFixture.ts'
 import type { McpCaller } from '#server/mcp/mcpCaller.ts'
 import {
   createRateLimiter,
@@ -35,18 +36,23 @@ export const TEST_CALLER: McpCaller = {
   tokenId: 1,
   clientLabel: 'laptop',
   scopes: ['sieb:read'],
+  expiresAt: null,
   check: null,
 }
 
 /**
  * Seeds an in-memory database: CVE-2025-1000 in nginx (not_affected) and redis, CVE-2025-2000 in
  * nginx, the KEV listed CVE-2024-3094 in authentik, and CVE-2023-0001 that resolved in redis.
- * The KEV catalog lists CVE-2024-3094 with text that tries to give instructions.
+ * The KEV catalog lists CVE-2024-3094 with text that tries to give instructions. dev holds the
+ * propose token 1.
  * @param {Partial<McpToolDeps>} overrides - Dependencies to replace
  * @returns {McpToolDeps} - Dependencies over the seeded database
  */
 export const seededToolDeps = (overrides: Partial<McpToolDeps> = {}): McpToolDeps => {
   const db = openDatabase(MEMORY_DB)
+
+  seedToken(db)
+
   const rows = [
     { imageRef: NGINX, severity: 'High' as const },
     { vulnId: 'CVE-2025-2000', imageRef: NGINX, severity: 'Low' as const, fixedVersion: null },

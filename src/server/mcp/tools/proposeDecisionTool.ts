@@ -19,6 +19,9 @@ import { proposeLogLine } from '#server/proposalLogLines.ts'
 export const PROPOSAL_NOTE =
   'Nothing changed yet; a human must accept this in sieb. Now reply in the sieb format, nothing else: the first line with verdict, confidence and, for needs_patch and fix_planned, the patch action or "waiting for upstream"; Why in at most 25 words; Checked and Not checked with keywords only; then the Proposal line with this url.'
 
+const ACCESS_ENDED =
+  'nothing was filed: the token of this connection ended, or its Auto-check no longer runs'
+
 /** Writes a proposal row only, never a decision */
 const PROPOSE_TOOL: ToolAnnotations = {
   readOnlyHint: false,
@@ -143,10 +146,15 @@ export const registerProposeDecisionTool = (
           clientKind,
         },
         checkId: caller.check?.checkId ?? null,
+        authExpiresAt: caller.expiresAt,
         publicRegistries: deps.publicRegistries,
         credentialVault: deps.credentialVault ?? null,
         now,
       })
+
+      if (!result.ok && result.error === 'access_ended') {
+        return toolError(ACCESS_ENDED)
+      }
 
       if (!result.ok && result.error === 'invalid_related') {
         const problems = (result.issues ?? []).map(problemText)

@@ -12,7 +12,7 @@ On this page:
 - [Findings](#findings), [Images and CVEs](#images-and-cves), [Decisions](#decisions)
 - [Sync and stats](#sync-and-stats), [Labels](#labels), [Inbox](#inbox), [Proposals](#proposals)
 - [Image access](#image-access), [Tokens and Claude connection](#tokens-and-claude-connection)
-- [Checks](#checks), [Access credentials](#access-credentials)
+- [Checks](#checks), [Auto-check settings](#auto-check-settings), [Access credentials](#access-credentials)
 - [Login routes](#login-routes), [Metrics](#metrics), [Worker listener](#worker-listener)
 - [MCP endpoint and OAuth metadata](#mcp-endpoint-and-oauth-metadata)
 
@@ -103,7 +103,8 @@ Checked in this order, before the route runs:
 | `GET /api/inbox`, `POST /api/inbox/seen` | [Inbox](#inbox) |
 | `GET /api/proposals`, `GET /api/proposals/:id`, accept, reject, `bulk-accept`, `bulk-reject` | [Proposals](#proposals) |
 | `GET /api/tokens`, `POST /api/tokens`, revoke, delete, cleanup, `GET /api/mcp-info` | [Tokens and Claude connection](#tokens-and-claude-connection) |
-| `GET /api/checks`, `POST /api/checks`, `DELETE /api/checks/:id` | [Checks](#checks) |
+| `GET /api/checks`, `GET /api/checks/history`, `GET /api/checks/usage`, `GET /api/checks/:id`, `POST /api/checks`, `POST /api/checks/resume`, `DELETE /api/checks/:id` | [Checks](#checks) |
+| `GET /api/check-settings`, `PUT /api/check-settings/models`, `PUT /api/check-settings/web-hosts`, `GET /api/check-settings/changes` | [Auto-check settings](#auto-check-settings) |
 | `GET /api/credentials`, `POST /api/credentials`, `PATCH`, `DELETE`, test routes | [Access credentials](#access-credentials) |
 | `GET /auth/signin`, `GET /auth/login`, `GET /auth/callback`, `POST /auth/logout` | [Login routes](#login-routes) |
 | `GET /metrics` | [Metrics](#metrics) |
@@ -287,7 +288,7 @@ risk counts.
 
 | Route | Purpose |
 | --- | --- |
-| `GET /api/decisions` | Decisions with their state, optional `state=active\|expiring\|expired\|revoked\|reopened\|fix_planned\|upstream_pending` |
+| `GET /api/decisions` | Decisions with their state, optional `state=active\|expiring\|expired\|revoked\|reopened\|fix_planned\|needs_action\|upstream_pending` |
 | `POST /api/decisions` | Creates an image-scoped or all-scope decision, answers 201 |
 | `PATCH /api/decisions/:id` | Changes status, justification, reason, expiry or the upstream fields, or re-confirms |
 | `POST /api/decisions/:id/revoke` | Revokes, optional `{ "comment" }` |
@@ -363,8 +364,9 @@ serves as the review date.
 - Every decision answer carries `upstreamPending` (`false` by default) and `waitingFor` (`null` unless waiting).
 - A `PATCH` checks the rules against the stored decision after the change. A status leaving
   `fix_planned` clears both fields without being asked.
-- `state=upstream_pending` lists the non-revoked decisions waiting for upstream. They also count
-  under their own state.
+- `state=upstream_pending` lists the non-revoked decisions waiting for upstream,
+  `state=needs_action` the non-revoked `fix_planned` decisions that do not wait. Both include expired
+  and re-opened ones and also count under their own state.
 - Suppression, `/metrics`, the stats and the OpenVEX mapping treat them as any `fix_planned` decision.
 - Accepting a `fix_planned` proposal whose `fix.availability` is `upstream_pending` carries the
   fields over, see [Proposals](#proposals).
@@ -628,6 +630,7 @@ Snapshots and proposer:
 | `proposedVia` | `token` or `oauth` |
 | `clientLabel`, `agent` | Token name or OAuth client label, free label the client gave itself |
 | `clientKind` | See below |
+| `check` | `{ id, stored, run, escalatedFrom, escalatedTo }` of the Auto-check that filed it, else `null`. `stored` is `false` once the check was deleted. `run` is `{ tier, model, effort }` it ran with, `null` for a deleted check and one without recorded settings. `escalatedFrom` and `escalatedTo` are the checks on the other side of an [escalation](../auto-check.md#escalation), `null` without one |
 | `createdAt` | Time of filing |
 
 The id of the proposer's token is stored for the server log and never answered.
@@ -657,7 +660,7 @@ Outcome:
 | `resolution` | `accepted`, `accepted_edited`, `rejected`, `replaced`, `other_accepted`, `finding_resolved` |
 | `resolutionNote` | The reject reason |
 | `decisionIds` | Decisions written by an accept |
-| `resolvedAt`, `resolvedBy` | `resolvedBy` is `sieb` for a sync |
+| `resolvedAt`, `resolvedBy` | `resolvedBy` is `sieb` for a sync and for a proposal an escalated check replaced |
 
 ### Lifecycle rules
 
@@ -666,7 +669,10 @@ Outcome:
 - At most 200 open proposals per user.
 - Proposals an [Auto-check](#checks) files count apart: each check holds its own open proposal per
   target, never replaces the user's own proposal nor the other way round, and does not count against the 200.
-- Accepting supersedes the other open proposals whose target overlaps (`other_accepted`).
+- An [escalated](../auto-check.md#escalation) check replaces the one proposal it re-checks when it ends
+  done (`replaced`), while that proposal is open and its finding undecided.
+- Accepting supersedes the other open proposals whose target overlaps (`other_accepted`), except one the
+  running re-check of the accepted proposal filed.
 - A sync supersedes a proposal once none of its images has an open finding left (`finding_resolved`).
 
 ### List and detail
@@ -942,8 +948,12 @@ with a short-lived token of the requester bound to the check. How the worker run
 
 | Route | Purpose |
 | --- | --- |
-| `GET /api/checks` | The queue, the recent checks and the usage |
+| `GET /api/checks` | The queue and the newest ended checks |
+| `GET /api/checks/history` | Every ended check, in pages |
+| `GET /api/checks/usage` | The usage overview and the limit signal |
+| `GET /api/checks/:id` | Everything stored about one check |
 | `POST /api/checks` | Queues checks, needs a user |
+| `POST /api/checks/resume` | Ends the pause after a Claude limit, needs a user |
 | `DELETE /api/checks/:id` | Cancels a queued or running check, needs a user |
 
 A check is `queued`, `running`, `done`, `failed` or `cancelled`. Queued and running count as open. A
@@ -956,7 +966,12 @@ running check has a `phase` of `preparing`, `investigating` or `reporting`.
   pullable is checkable without a credential.
 - At most 500 checks are open at once, a guard against accidental floods. There is no daily limit.
   Findings beyond that are skipped as `queue_full`.
-- The worker claims checks oldest first, at most one check runs at a time.
+- The worker claims checks in queue order, oldest first with the exception below. At most one check runs
+  at a time. After a Claude limit no
+  check starts until the pause ends, for any worker.
+- A check a Claude limit stopped goes back to `queued`. From its third return on it comes after the
+  checks with fewer returns. After 10 returns the next limit fails it, after 50 while limits stop other
+  checks too, see [Claude limits](../auto-check.md#claude-limits).
 - A running check fails with an error saying so when it has no heartbeat for 2 minutes, or runs longer
   than `SIEB_CHECK_TIMEOUT_SECONDS` plus one minute. sieb evaluates this on every claim, heartbeat and
   read of `/api/checks`, and every 30 seconds.
@@ -969,49 +984,107 @@ running check has a `phase` of `preparing`, `investigating` or `reporting`.
   identity provider before that login, nor any removal in `header` mode. A check queued by such a user
   still runs until it ends or someone cancels it.
 - Every signed-in user may cancel any check. All users share one queue. The cancelling user is logged.
+- A check is deleted `SIEB_CHECK_RETENTION_DAYS` days after it ended. Open checks and proposals are
+  never deleted, and the id of a deleted check is never used again.
 
 ### Reading the queue
 
-`GET /api/checks` answers `{ enabled, workerOnline, running, queued, recent, usage }`.
+`GET /api/checks` answers
+`{ enabled, workerOnline, pause, running, queued, recent, retentionDays }`.
 
 | Field | Meaning |
 | --- | --- |
 | `workerOnline` | The worker reached sieb within the last 90 seconds (three heartbeat intervals, more than the longest idle poll of 60 seconds) |
+| `pause` | `{ since, until, estimated, limit }` while claims wait for a Claude limit, else `null`. `estimated` is `true` when Claude named no reset time. `limit` is `session`, `weekly`, `opus`, `sonnet`, `fable`, `usage`, `rate_limit` or `overloaded` |
 | `running` | The running `CheckView`, else `null` |
-| `queued` | The queue in claim order |
+| `queued` | The queue in claim order, `position` follows it |
 | `recent` | At most 50 ended checks, newest first |
-| `usage` | `{ last7Days, last30Days }` over the checks of all users that ended in the window |
+| `retentionDays` | Days an ended check is kept |
 
 A `CheckView` is
-`{ id, findingId, vulnId, imageRef, requestedBy, state, phase, position, createdAt, startedAt, finishedAt, durationMs, error, proposalId, usage, reply, pulledDigest, pulledImages, source }`.
+`{ id, findingId, vulnId, imageRef, requestedBy, state, phase, position, createdAt, startedAt, finishedAt, durationMs, error, cancelReason, tier, escalates, escalatedTo, limitReturns, proposalId, proposalVerdict, proposalState }`.
 
 | Field | Meaning |
 | --- | --- |
 | `phase` | Running checks only |
 | `position` | 1-based queue position, queued checks only |
 | `error` | Short reason of a failed check |
+| `cancelReason` | Why sieb cancelled an escalated check, `null` when a person cancelled |
+| `tier` | `kev`, `critical`, `high` or `rest`, the [tier](../auto-check.md#model-and-effort-by-risk) of the finding when the check started. `null` before, and for checks from before tiers |
+| `escalates` | `{ checkId, stored, proposalId }` of an [escalated](../auto-check.md#escalation) check: the check it repeats, whether that one still exists, and the proposal it re-checks. Else `null` |
+| `escalatedTo` | The escalated check that followed, else `null` |
+| `limitReturns` | Times a Claude limit put the check back into the queue |
 | `proposalId` | The proposal filed with the check's token, else `null` |
+| `proposalVerdict`, `proposalState` | Verdict and current state of that proposal, else `null` |
+
+### History and detail
+
+`GET /api/checks/history` answers `{ checks, next }`: at most 250 ended `CheckView`s, newest end
+first, and the cursor of the next page, `null` on the last one. Pass `next` as `?before=` for the
+following page. A malformed cursor answers 400 with the code `invalid` on `before`.
+
+`GET /api/checks/:id` answers a `CheckDetail`, a `CheckView` with these fields, or 404 for an unknown
+or deleted check:
+
+| Field | Meaning |
+| --- | --- |
+| `latest` | `true` for the newest check of its finding, an open one first |
 | `usage` | `{ inputTokens, outputTokens, cacheReadTokens, cacheCreationTokens, costUsd, turns, models }` as the worker reported, `null` when it reported none. `models` is optional: ids of the models that ran, most output tokens first, at most 8 |
 | `reply` | Claude's final reply, untrusted plain text, at most 4000 characters |
-| `pulledDigest` | Digest of the primary image the worker exported, `null` when it reported none |
 | `pulledImages` | Every exported image, primary first, as `{ digest, tag }`. `tag` is the tag an instance of the finding names for that digest (for a pull by tag the claimed tag), else `null`. Empty when the worker reported nothing |
 | `source` | The repository checked out for the primary image, `{ repoUrl, revision, fromLabel, refKind, ref }`, else `null` |
+| `settings` | `{ confirmed, model, effort, webHosts }`, `null` before the check started and for checks older than the settings. `model` and `effort` are `{ value, source }` with the source `sieb` or `worker`, a `null` value is the default of the account or Claude Code. `webHosts` is `{ source, hosts, added, disabled }`, the last two against the built-in list of the time, `null` while only the worker knows its list. `confirmed` is `false` while the values are only what sieb sent with the claim |
 
 `costUsd` is the API-equivalent estimate `claude -p` reports (billed with an API key, counted against
 plan limits with a subscription), or `null`.
 
-A usage window is `{ days, checks, withUsage, inputTokens, outputTokens, cacheTokens, costUsd, averageDurationMs }`:
+### Usage
+
+`GET /api/checks/usage` answers the usage of the checks of all users. `?timeZone=` takes the IANA time
+zone of the calendar days, `UTC` without it. An unknown one answers 400 with the code `invalid` on
+`timeZone`. It reads at most the 5000 newest recorded limits. The client fetches it when the Checks page shows, when a check ends, a limit is recorded
+or the pause changes, and after 10 minutes, not with every poll of `GET /api/checks`.
 
 | Field | Meaning |
 | --- | --- |
-| `checks` | Done, failed and cancelled checks that ended in the window |
-| `withUsage` | Those whose worker reported usage. The token sums and `costUsd` cover only those |
-| `costUsd` | Sum of the estimates, `null` when no check in the window reported one |
-| `averageDurationMs` | Over the done and failed checks with a duration, `null` without one |
+| `at` | When the windows end |
+| `timeZone` | Time zone of `days` |
+| `windows` | `{ last5Hours, last7Days, last30Days }`, rolling windows of totals |
+| `days` | The last 30 calendar days, today last: totals with `day` (`YYYY-MM-DD`) and `limitHits`, the recorded limits of every kind. A day is 23 or 25 hours long where the clock changes |
+| `splits` | Per window `{ model, effort, tier }`: groups of totals with `key`, `outcomes` and `escalated`, most checks first, tiers in their order |
+| `limits` | The limit signal |
+
+Totals are
+`{ checks, stoppedRuns, withUsage, inputTokens, outputTokens, cacheTokens, costUsd, runtimeMs, averageDurationMs }`:
+
+| Field | Meaning |
+| --- | --- |
+| `checks` | Done, failed and cancelled checks, by their end |
+| `stoppedRuns` | Runs a Claude limit stopped whose check went back into the queue, by the time of the limit. They add usage and run time and are no checks. A limit that left its check ended, done with its proposal or failed, adds nothing |
+| `withUsage` | Checks and stopped runs whose worker reported usage. The token sums and `costUsd` cover only those |
+| `costUsd` | Sum of the estimates, `null` when nothing reported one |
+| `runtimeMs` | Run time of the checks and the stopped runs |
+| `averageDurationMs` | Over the done and failed checks that ran, `null` without one |
+
+A group's `key` is the model with the most output tokens, the effort or the tier. `default` is an effort
+the worker reported as not set, the tier `escalation` holds the escalated checks, `null` means not
+recorded. A stopped run counts under what it ran with. `escalated` counts the checks an escalated check
+followed.
+`outcomes` counts the checks as `proposal`, `unsure` (an inconclusive proposal or one of low
+confidence), `noProposal`, `failed` and `cancelled`, and adds up to `checks`.
+
+`limits` is:
+
+| Field | Meaning |
+| --- | --- |
+| `last` | `{ limit, hitAt, resetsAt, pausedUntil, resumedAt, resumedBy }` of the hit whose pause is in force, else the newest of the last 30 days, else `null`. `resetsAt` is `null` when Claude named no reset time, the last two are set when a user resumed early |
+| `counts` | `{ limit, hits }` of the limits reached in the last 7 days |
+| `capacity` | `{ checksPerWindow, windows }`: the median of the last five measured 5-hour windows and how many it rests on, `null` without one. See [How long the queue takes](../auto-check.md#how-long-the-queue-takes) |
+| `reset` | `{ at, checksSince }`: the reset time of the newest hit of the 5-hour limit and the done and failed checks since, `null` when that hit named none |
 
 While `SIEB_CHECKS_ENABLED` is off, `GET /api/checks` answers
-`{ "enabled": false, "workerOnline": false, "running": null, "queued": [], "recent": [], "usage": null }`
-and every write 404 `{ "error": "checks_disabled" }`.
+`{ "enabled": false, "workerOnline": false, "pause": null, "running": null, "queued": [], "recent": [], "retentionDays": null }`
+and every other route 404 `{ "error": "checks_disabled" }`.
 
 ### Queue checks
 
@@ -1051,6 +1124,63 @@ The Retry action on a failed or cancelled check sends this request again for the
 `DELETE /api/checks/:id` cancels a queued or running check of any user and answers 204. A running
 check's token is deleted at once and the worker's next heartbeat gets 409. An ended check answers 409
 `{ "error": "check_finished" }`, an unknown id 404.
+
+### Resume
+
+`POST /api/checks/resume` takes no body, ends the pause after a Claude limit and answers 204, also when
+there is none. The user who ended one is logged.
+
+## Auto-check settings
+
+What every check runs with, see [Settings](../auto-check.md#settings). Every route needs a user (401
+`{ "error": "unauthorized" }` without one), follows the [Request rules](#request-rules) for writes and
+answers `Cache-Control: no-store`. Any signed-in user may change the settings. While Auto-check is off
+every route answers 404 `{ "error": "checks_disabled" }`.
+
+`GET /api/check-settings` and both saves answer:
+
+| Field | Meaning |
+| --- | --- |
+| `models` | `{ version, choices, escalation }`. `choices` holds `{ model, effort }` for `default`, `kev`, `critical`, `high` and `rest`. `null` inherits: a tier from `default`, `default` from the worker. `escalation` is `{ enabled, model, effort }` |
+| `webHosts` | `{ version, source, disabled, own }`. `source` `worker` sends no list, `sieb` sends the built-in hosts without `disabled` plus `own`. `own` entries are `{ host, addedBy, addedAt, confirmed }`. `confirmed` is whether somebody allowed the host while `privateAccess` was on. While it is on, other own hosts are not sent |
+| `privateAccess` | Whether checks can reach private images and source: Auto-check, `SIEB_CREDENTIALS_KEY` and `SIEB_FETCHER_SECRET` are set |
+
+`PUT /api/check-settings/models` takes `{ version, choices, escalation }` and replaces all of it. Every
+tier is required with both values, `null` to inherit. The escalation requires all three fields, its
+model and effort are never `null`. `model` is an alias or id of at most 64 lower-case letters, digits,
+`.`, `-` and `[]`, `effort` one of `low`, `medium`, `high`, `xhigh` and `max`.
+
+`PUT /api/check-settings/web-hosts` takes `{ version, source, disabled, own, confirmPrivate? }` and
+replaces both lists. `disabled` holds built-in hosts, `own` at most 50 hosts exactly as they are
+stored, nothing is trimmed or lower-cased.
+
+While `privateAccess` is on, a save needs `confirmPrivate: true` whenever a check may reach more hosts
+after it: an own host is added or a built-in host is switched on again while `source` is `sieb`, or
+`source` changes in either direction. A confirmed save that leaves `source` `sieb` confirms every own
+host it stores. Send the stored lists unchanged with `confirmPrivate: true` to confirm hosts that were
+saved while private access was off. The flag has no effect while `privateAccess` is off.
+
+`version` is the one of the group the save is based on. A save that changes nothing writes nothing.
+
+| Status | `error` | When |
+| --- | --- | --- |
+| 400 | `validation` | `errors` names `choices.<tier>.model`, `choices.<tier>.effort`, `choices` for an unknown tier, `escalation.enabled`, `escalation.model`, `escalation.effort`, `disabled.<index>` or `own.<index>` |
+| 409 | `settings_changed` | Somebody saved this group since `version` |
+| 409 | `private_access_confirm_required` | A check may reach more hosts after the save while `privateAccess` is on, send `confirmPrivate: true` |
+
+Codes of `own.<index>`: `required`, `too_long`, `not_ascii`, `not_lower_case`, `scheme`, `userinfo`,
+`path`, `ip_address`, `port`, `trailing_dot`, `wildcard`, `wildcard_too_broad`, `single_label`,
+`punycode`, `internal_name`, `invalid`, `duplicate`, `built_in` and `reenables_disabled`, explained in
+[Hosts sieb accepts](auto-check-internals.md#hosts-sieb-accepts). A list that is too long answers
+`too_many` on `own`.
+
+`GET /api/check-settings/changes` answers `{ changes, next }`, at most 50 changes, newest first. Pass
+`next` as `?before=` for the following page. A change is
+`{ id, at, by, kind, subject, before, after }`. `kind` is `model`, `effort`, `escalation` (`on` or `off`),
+`escalation_model`, `escalation_effort`, `hosts_source`, `host_added`, `host_removed`, `host_disabled`,
+`host_enabled`, `host_confirmed` (an own host, with private access on) or `private_access` (`confirmed`,
+other growth of the hosts), `subject` the host or the tier. The log is append-only, the database refuses
+updates, deletes and replacements. Each save also writes one log line.
 
 ## Access credentials
 
@@ -1320,7 +1450,7 @@ With Auto-check on, a second listener on `SIEB_WORKER_PORT` serves only the `/wo
 port does not serve them. A worker and a fetcher reach it by service name.
 
 - There is no `Host` check on this listener. The secrets are the defence.
-- Bodies are JSON of at most 32 KiB (413 otherwise) and are validated against the types in
+- Bodies are JSON of at most 128 KiB (413 otherwise) and are validated against the types in
   `src/core/check.ts` (400 `validation` otherwise).
 - The worker routes need `Authorization: Bearer <SIEB_WORKER_SECRET>`, compared in constant time, else
   401 `{ "error": "unauthorized" }` with `WWW-Authenticate: Bearer`. Every authenticated worker request
@@ -1334,10 +1464,11 @@ port does not serve them. A worker and a fetcher reach it by service name.
 | --- | --- |
 | `POST /worker/claim` | Hands out the next check |
 | `POST /worker/checks/:id/heartbeat` | Keeps a running check alive |
-| `POST /worker/checks/:id/result` | Ends a check |
+| `POST /worker/checks/:id/result` | Ends a check, or returns it to the queue |
 
 `POST /worker/claim` answers 200 `WorkerClaim`, or 204 without a body while a check runs or the queue is
-empty.
+empty. During a pause after a Claude limit the 204 carries `Retry-After` with the seconds left. A worker
+that ignores the header polls on and gets nothing.
 
 | Field | Meaning |
 | --- | --- |
@@ -1348,6 +1479,8 @@ empty.
 | `mcpUrl` | `/mcp` on `SIEB_PUBLIC_URL` |
 | `token` | Check-bound token, see below |
 | `timeoutSeconds`, `maxTurns` | Limits of the run |
+| `attempt` | `limitReturns` of the check, the result repeats it |
+| `settings` | `{ model, effort, webHosts }` in force when the check started. `null`, or a claim without `settings`, leaves the value to the worker's environment, an empty `webHosts` allows no host. The worker refuses a claim whose settings have an invalid value or other keys than these three |
 
 `images` holds one entry per distinct digest of the open instances, most recently seen first. `tag` is
 the tag of the newest instance with that digest, `null` when none names one, and the prompt names the
@@ -1384,20 +1517,31 @@ or timed out it answers 409 `{ "error": "check_not_running" }`, which tells the 
   "reply": "…",
   "pulledDigest": "sha256:…",
   "pulledDigests": ["sha256:…"],
-  "source": null
+  "source": null,
+  "settings": {
+    "model": { "value": "opus", "source": "sieb" },
+    "effort": { "value": null, "source": "worker" },
+    "webHosts": { "hosts": ["nvd.nist.gov"], "source": "worker" }
+  }
 }
 ```
 
-It answers 204, 409 for a check that is no longer running, 404 for an unknown one.
+It answers 204, 409 for a check that is no longer running or runs another `attempt`, 404 for an unknown
+one.
 
 | Field | Rule |
 | --- | --- |
-| `status` | `done` or `failed` |
+| `status` | `done`, `failed`, or `limited` when a Claude limit stopped the run: the check goes back to the queue and claims pause, see [Claude limits](auto-check-internals.md#claude-limits). With a proposal already filed the check ends `done`, with its returns used up `failed` |
+| `limit` | With `limited` only, `{ kind, resetsAt }`. An unknown kind counts as `usage`, a `resetsAt` that is no ISO time, has passed or is more than 8 days ahead as `null`. The pause lasts at least 10 minutes |
+| `attempt` | Optional, the `attempt` of the claim |
+| `durationMs` | A non-negative integer, cut to the longest timeout plus 10 minutes |
+| `usage` | Optional, counts and cost are cut to the `MAX_RUN_` maximums in `src/core/checkLimits.ts` |
 | `error` | Cut to 500 code points |
 | `reply` | Cut to 4000 code points (`capText` in `src/core/checkLimits.ts`, which also holds the bounds of the timeout and the turns) |
 | `pulledDigest` | Optional, an `algorithm:hex` digest of the primary image |
 | `pulledDigests` | Optional, digests of every exported image, primary first. Repeated digests count once, entries past the third are dropped, a list that does not start with `pulledDigest` is `invalid`. Without the list `pulledDigest` counts as the single image |
 | `source` | Optional, `null` or `CheckedSource` |
+| `settings` | Optional, what the check ran with: model and effort (`null` for a default, never with the source `sieb`) and at most 200 distinct hosts. A malformed report is `invalid`. A report that contradicts the claim is logged and dropped, the result still counts. So is one that names the source `sieb` for a value sieb did not send |
 
 `CheckedSource` is `{ repoUrl, revision, fromLabel, refKind, ref }`:
 

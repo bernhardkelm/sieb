@@ -32,8 +32,10 @@ when it is set, see [Metrics port](deployment.md#metrics-port):
 | `sieb_findings_open` | gauge | Findings not resolved by the latest successful sync |
 | `sieb_decisions{state}` | gauge | Decisions per state: `active`, `fix_planned`, `expired`, `reopened`, `revoked` |
 | `sieb_checks_open{state}` | gauge | Auto-checks `queued` and `running` |
-| `sieb_checks_finished_total{status}` | counter | Every check that ever ended, by `done`, `failed` and `cancelled` |
-| `sieb_check_duration_seconds` | summary | `_sum` and `_count` over done and failed checks, no quantiles |
+| `sieb_checks_finished_total{status}` | counter | Every check that ever ended, by `done`, `failed` and `cancelled`, deleted ones included |
+| `sieb_check_duration_seconds` | summary | `_sum` and `_count` over done and failed checks, deleted ones included, no quantiles |
+| `sieb_check_limit_hits_total{limit}` | counter | Claude limits that stopped a check, deleted ones included: `session`, `weekly`, `opus`, `sonnet`, `fable`, `usage`, `rate_limit`, `overloaded`, see [Claude limits](auto-check.md#claude-limits). Such a check has not ended, so it is not in `sieb_checks_finished_total` |
+| `sieb_checks_paused` | gauge | `1` while the queue waits for a Claude limit to reset. Only with `SIEB_CHECKS_ENABLED` |
 | `sieb_check_worker_online` | gauge | `1` while the worker reached sieb within the last 90 seconds. Only with `SIEB_CHECKS_ENABLED` |
 
 Alerts for an unscraped sieb, an offline worker and a stuck queue are in
@@ -60,10 +62,12 @@ access log. Lines you will see:
 - Logins, failed logins with the reason, logouts, and users refused for a missing group.
 - Personal tokens created, revoked and deleted, with owner, name, id and scope.
 - Proposals filed, accepted and rejected, with the actor and the target.
-- Auto-checks queued, claimed and ended, credentials handed to the fetcher, and stored access
-  credentials created, changed, tested and deleted.
-- Pull probe results of own images, and the cleanup of expired sessions, old tokens and old seen
-  marks.
+- Auto-checks queued, claimed, escalated, returned to the queue and ended, proposals an escalated check
+  replaced, pauses for a Claude limit and who resumed early, changes and confirmations of the Auto-check
+  settings with the actor, credentials handed to the fetcher, and stored access credentials created, changed, tested and
+  deleted.
+- Pull probe results of own images, and the cleanup of expired sessions, old tokens, old seen
+  marks and old checks.
 - Request errors with method and path.
 
 No line contains a secret, a token, a session id or a credential. Text from users or identity
@@ -152,6 +156,10 @@ kubectl -n sieb exec sieb-restore -- sh -c 'cd /data && mv sieb.db sieb.db.old &
 kubectl -n sieb delete pod sieb-restore
 kubectl -n sieb scale deployment/sieb --replicas=1
 ```
+
+Ended checks are not kept forever: sieb deletes them `SIEB_CHECK_RETENTION_DAYS` days (default 180)
+after they ended, at start and every 15 minutes, at most 1000 per run and with one log line. Take a
+backup before you lower the value if you still need them. Recorded Claude limits are kept as long.
 
 Restore with the release that wrote the backup or a newer one. Remove `sieb.db.old` and
 `sieb.db.old-wal` from the volume once sieb runs as expected.
@@ -297,6 +305,9 @@ hours. The sync status dot then turns amber, and its tooltip shows the last erro
 | Alerts keep firing after a decision | The alert reads the raw Trivy metric, or the scrape job is not `sieb` | Point it at `sieb:trivy_finding_open:info` and check `up{job="sieb"}` |
 | Claude can read but not file proposals | The connector was authorized without `sieb:propose` | Disconnect and connect it again, see [Connect](working-with-claude.md#connect) |
 | `sieb_check_worker_online` is 0 | The worker cannot reach the worker port, or its secret differs | Check `SIEB_WORKER_URL`, both NetworkPolicies and the secret, then the worker log |
+| `sieb_checks_paused` is 1, queued checks do not start | A Claude limit was reached | Wait for the time on the Checks page, or **Resume now** once the limit is raised, see [Claude limits](auto-check.md#claude-limits) |
+| A check failed: "Stopped by a Claude limit (...) again after 10 returns to the queue." | Limits kept stopping this check | Raise the limit or wait for it, then **Retry**, see [Claude limits](auto-check.md#claude-limits) |
+| Private access is on and checks do not reach an own web host | Nobody confirmed the host while private access was on | **Confirm hosts** in the Auto-check settings, see [Settings](auto-check.md#settings) |
 | Queuing skips a finding "with an image sieb could not probe yet" | An own image whose pull probe got no answer, and no credential covers it | Allow egress to its registry or store a registry credential |
 | Private image checks fail: "the image needs a registry credential, which only the fetcher container uses" | The worker runs in single-container mode | Deploy the two-container layout, see [Private access](auto-check.md#private-access) |
 | The checker or fetcher refuses a secret that "belongs to" the other container | Both containers share one Secret through `envFrom` | Give each container its own Secret |

@@ -1,0 +1,33 @@
+table {
+  border-collapse: collapse;
+  font-size: var(--font-size-sm);
+}
+
+th,
+td {
+  padding: var(--space-1) 0 var(--space-1) var(--space-3);
+  text-align: right;
+  vertical-align: top;
+}
+
+th:first-child,
+td:first-child {
+  padding-left: 0;
+  text-align: left;
+}
+
+thead th {
+  color: var(--color-text-subtle);
+  font-size: var(--font-size-xs);
+  font-weight: var(--font-weight-medium);
+}
+
+tbody th {
+  color: var(--color-text-muted);
+  font-weight: var(--font-weight-regular);
+}
+
+td {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}

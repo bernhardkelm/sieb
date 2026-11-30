@@ -3,6 +3,7 @@ import type { AuthInfo, CallToolResult } from '@modelcontextprotocol/server'
 import { describe, expect, it } from 'vitest'
 
 import { NGINX, REDIS } from '#server/db/__tests__/dbFixtures.ts'
+import { seedToken } from '#server/db/__tests__/tokenFixture.ts'
 import { createDecision } from '#server/db/createDecision.ts'
 import { listFindingsByVuln } from '#server/db/findingRepository.ts'
 import { countOpenProposals, getProposal } from '#server/db/proposalRepository.ts'
@@ -45,6 +46,8 @@ const checkSetup = (): { deps: McpToolDeps; scope: CheckScope; otherFinding: num
       )
       .run(findingId, CVE, REDIS, at, at, at, CHECK_TOKEN).lastInsertRowid,
   )
+
+  seedToken(deps.db, { id: CHECK_TOKEN, checkId })
 
   createDecision(
     deps.db,

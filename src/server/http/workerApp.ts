@@ -12,8 +12,8 @@ import { securityHeaders } from '#server/http/securityHeaders.ts'
 import { useErrorHandlers } from '#server/http/useErrorHandlers.ts'
 import { workerAuth } from '#server/http/workerAuth.ts'
 
-/** Largest worker body, a result with a reply of MAX_CHECK_REPLY_LENGTH fits several times */
-export const MAX_WORKER_BODY_BYTES = 32 * 1024
+/** Largest worker body, a result with a reply of MAX_CHECK_REPLY_LENGTH and MAX_WEB_HOSTS hosts fits */
+export const MAX_WORKER_BODY_BYTES = 128 * 1024
 
 export interface WorkerAppDeps {
   context: CheckContext

@@ -9,7 +9,7 @@ import { tokenLogLine } from '#server/tokenLogLine.ts'
  * @param {StoredCheck} check - Check
  * @returns {string} - Vulnerability and image
  */
-const targetText = (check: StoredCheck): string =>
+export const targetText = (check: StoredCheck): string =>
   `${logSafe(check.vulnId)} in ${logSafe(check.imageRef)}`
 
 /**
@@ -30,8 +30,9 @@ export const claimLogLine = (check: StoredCheck, token: ApiToken): string =>
  */
 export const endLogLine = (check: StoredCheck, cause: string): string => {
   const proposal = check.proposalId === null ? 'no proposal' : `proposal ${check.proposalId}`
+  const reason = check.cancelReason ?? cause
 
-  return `[sieb] check ${check.id} ${check.state} (${logSafe(cause)}): ${targetText(check)}, ${proposal}`
+  return `[sieb] check ${check.id} ${check.state} (${logSafe(reason)}): ${targetText(check)}, ${proposal}`
 }
 
 /**

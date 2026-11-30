@@ -18,6 +18,7 @@ export interface RowFocus {
  * @param {(key: K) => HTMLElement | null} rowOf - Rendered element of a row
  * @param {() => boolean} paused - Whether a dialog of the view holds the keys
  * @param {Readonly<ShallowRef<ListViewport<K> | null>>} viewport - Viewport of the virtualized list, null without one
+ * @param {boolean} quietStart - Whether the first cursor row is focused without scrolling
  * @returns {RowFocus} - Reveal action
  */
 export const useRowFocus = <K>(
@@ -25,6 +26,7 @@ export const useRowFocus = <K>(
   rowOf: (key: K) => HTMLElement | null,
   paused: () => boolean,
   viewport: Readonly<ShallowRef<ListViewport<K> | null>>,
+  quietStart = false,
 ): RowFocus => {
   let recoverTimer: ReturnType<typeof setTimeout> | null = null
 
@@ -56,18 +58,25 @@ export const useRowFocus = <K>(
   /**
    * Focuses the cursor row again when focus fell back to the page body, for example after a
    * dialog closed or the focused row left the list.
+   * @param {boolean} quiet - Whether the page stays where it is scrolled
    * @returns {Promise<void>} - Resolves once focused
    */
-  const recoverFocus = async (): Promise<void> => {
+  const recoverFocus = async (quiet = false): Promise<void> => {
     await nextTick()
 
-    if (document.activeElement === null || document.activeElement === document.body) {
+    if (document.activeElement !== null && document.activeElement !== document.body) {
+      return
+    }
+
+    if (quiet && currentKey.value !== null) {
+      focusRow(rowOf(currentKey.value))
+    } else {
       await revealCurrent()
     }
   }
 
-  watch(currentKey, () => {
-    void recoverFocus()
+  watch(currentKey, (_key, previous) => {
+    void recoverFocus(quietStart && previous === null)
   })
 
   watch(paused, (isPaused) => {

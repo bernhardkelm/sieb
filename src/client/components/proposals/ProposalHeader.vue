@@ -9,11 +9,9 @@ import CalloutBox from '@/components/common/CalloutBox.vue'
 import RelativeTime from '@/components/common/RelativeTime.vue'
 import ConfidenceChip from '@/components/proposals/ConfidenceChip.vue'
 import VerdictChip from '@/components/proposals/VerdictChip.vue'
-import {
-  proposalStateLabel,
-  proposerLine,
-  resolutionLine,
-} from '@/components/proposals/proposalText'
+import { proposalStateLabel, resolutionLine } from '@/components/proposals/proposalText'
+import ProposerLine from '@/components/proposals/ProposerLine.vue'
+import RecheckNote from '@/components/proposals/RecheckNote.vue'
 import { countOf } from '@/format/count'
 import { SCOPE_LABELS } from '@/format/labels'
 
@@ -48,7 +46,7 @@ defineProps<{
       </div>
     </div>
     <p class="proposer">
-      {{ proposerLine(detail.proposal) }} ·
+      <ProposerLine :proposal="detail.proposal" /> ·
       <RelativeTime :value="detail.proposal.createdAt" />
     </p>
     <p v-if="detail.proposal.state !== 'open'" class="state" role="status">
@@ -68,6 +66,7 @@ defineProps<{
     <p v-if="detail.proposal.state === 'rejected' && detail.proposal.resolutionNote" class="note">
       {{ detail.proposal.resolutionNote }}
     </p>
+    <RecheckNote :proposal-id="detail.proposal.id" />
     <CalloutBox v-if="detail.outdated" as="p" tone="warning" class="outdated" role="alert">
       <BaseChip tone="warning">Outdated</BaseChip>
       A decision on this target changed since Claude filed this. Check the current decisions below.

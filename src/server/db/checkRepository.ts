@@ -1,7 +1,7 @@
 import type { DatabaseSync } from 'node:sqlite'
 
 import type { CheckPhase } from '#core/check.ts'
-import { MAX_RECENT_CHECKS } from '#core/checkLimits.ts'
+import { queueOrderSql } from '#server/db/queueOrder.ts'
 import { toStoredCheck, type CheckRow, type StoredCheck } from '#server/db/checkRows.ts'
 
 /**
@@ -26,7 +26,7 @@ export const listOpenChecks = (db: DatabaseSync): StoredCheck[] =>
     db
       .prepare(
         `SELECT * FROM checks WHERE state IN ('queued', 'running')
-         ORDER BY state = 'queued', id`,
+         ORDER BY state = 'queued', ${queueOrderSql()}`,
       )
       .all() as unknown as CheckRow[]
   ).map(toStoredCheck)
@@ -59,22 +59,6 @@ export const listOpenChecksOf = (db: DatabaseSync, requestedBy: string): StoredC
   ).map(toStoredCheck)
 
 /**
- * Lists the newest finished and cancelled checks.
- * @param {DatabaseSync} db - Open database
- * @param {number} limit - Most rows returned
- * @returns {StoredCheck[]} - Checks, newest end first
- */
-export const listRecentChecks = (db: DatabaseSync, limit = MAX_RECENT_CHECKS): StoredCheck[] =>
-  (
-    db
-      .prepare(
-        `SELECT * FROM checks WHERE finished_at IS NOT NULL
-         ORDER BY finished_at DESC, id DESC LIMIT ?`,
-      )
-      .all(limit) as unknown as CheckRow[]
-  ).map(toStoredCheck)
-
-/**
  * Returns the ids of the findings among a list that have an open check.
  * @param {DatabaseSync} db - Open database
  * @param {readonly number[]} findingIds - Finding ids
@@ -94,24 +78,37 @@ export const findingsWithOpenCheck = (
   return new Set(rows.map((row) => row.finding_id))
 }
 
+/** A check before it is queued */
+export interface NewCheck extends Pick<
+  StoredCheck,
+  'findingId' | 'vulnId' | 'imageRef' | 'requestedBy'
+> {
+  escalates?: StoredCheck['escalates'] // set for an escalated check
+}
+
 /**
  * Stores a queued check.
  * @param {DatabaseSync} db - Open database
- * @param {{ findingId: number; vulnId: string; imageRef: string; requestedBy: string }} check - Finding and requester
+ * @param {NewCheck} check - Finding, requester and what it escalates
  * @param {Date} now - Creation time
  * @returns {StoredCheck} - Queued check
  */
-export const insertCheck = (
-  db: DatabaseSync,
-  check: { findingId: number; vulnId: string; imageRef: string; requestedBy: string },
-  now: Date,
-): StoredCheck => {
+export const insertCheck = (db: DatabaseSync, check: NewCheck, now: Date): StoredCheck => {
   const { lastInsertRowid } = db
     .prepare(
-      `INSERT INTO checks (finding_id, vuln_id, image_ref, requested_by, created_at)
-       VALUES (?, ?, ?, ?, ?)`,
+      `INSERT INTO checks (finding_id, vuln_id, image_ref, requested_by, created_at,
+         escalated_from, escalated_proposal_id)
+       VALUES (?, ?, ?, ?, ?, ?, ?)`,
     )
-    .run(check.findingId, check.vulnId, check.imageRef, check.requestedBy, now.toISOString())
+    .run(
+      check.findingId,
+      check.vulnId,
+      check.imageRef,
+      check.requestedBy,
+      now.toISOString(),
+      check.escalates?.checkId ?? null,
+      check.escalates?.proposalId ?? null,
+    )
   const stored = getCheck(db, Number(lastInsertRowid))
 
   if (stored === null) {

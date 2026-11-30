@@ -3,6 +3,7 @@ import type { AuthInfo, CallToolResult } from '@modelcontextprotocol/server'
 import { describe, expect, it } from 'vitest'
 
 import { NGINX, REDIS } from '#server/db/__tests__/dbFixtures.ts'
+import { seedToken } from '#server/db/__tests__/tokenFixture.ts'
 import { listFindingsByVuln } from '#server/db/findingRepository.ts'
 import { getProposal } from '#server/db/proposalRepository.ts'
 import { rejectProposal } from '#server/db/rejectProposal.ts'
@@ -289,6 +290,9 @@ describe('propose_decision', () => {
     const scopes = ['sieb:read', 'sieb:propose']
     const first = await connect(scopes, deps)
     const second = await connect(scopes, deps, { ...TOKEN_CALLER, tokenId: 2, clientLabel: 'ci' })
+
+    seedToken(deps.db, { id: 2 })
+    seedToken(deps.db, { id: 3, owner: 'alice' })
     const oauth = await connect(scopes, deps, { ...TOKEN_CALLER, via: 'oauth', tokenId: null })
     const other = await connect(scopes, deps, { ...TOKEN_CALLER, actor: 'alice', tokenId: 3 })
     const args = {

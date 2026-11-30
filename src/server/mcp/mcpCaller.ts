@@ -21,6 +21,7 @@ export interface McpCaller {
   tokenId: number | null // personal token id, null for OAuth
   clientLabel: string // token name or the configured OAuth client label
   scopes: McpScope[]
+  expiresAt: number | null // end of the bearer token in epoch seconds, null when it names none
   check: CheckScope | null // set for the token of a running Auto-check, which reaches only that check
 }
 

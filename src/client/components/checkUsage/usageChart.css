@@ -1,0 +1,111 @@
+.usage-chart {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  min-width: 0;
+}
+
+.readout {
+  margin: 0;
+  color: var(--color-text-muted);
+  font-size: var(--font-size-sm);
+  font-variant-numeric: tabular-nums;
+}
+
+.day {
+  color: var(--color-text);
+  font-weight: var(--font-weight-medium);
+}
+
+.plot {
+  position: relative;
+  display: flex;
+  border-top: var(--border-width) solid var(--color-border);
+  border-radius: var(--radius-sm);
+}
+
+.max {
+  position: absolute;
+  top: var(--space-0-5);
+  left: 0;
+  color: var(--color-text-subtle);
+  font-size: var(--font-size-xs);
+  pointer-events: none;
+}
+
+.column {
+  display: flex;
+  flex: 1 1 0;
+  flex-direction: column;
+  gap: var(--space-0-5);
+  min-width: 0;
+}
+
+.track {
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  height: var(--usage-chart-height);
+  padding: 0 calc(var(--usage-bar-gap) / 2);
+  border-bottom: var(--border-width) solid var(--color-border-strong);
+}
+
+.active .track {
+  background: var(--color-hover);
+}
+
+.bar {
+  flex: 1;
+  max-width: var(--usage-bar-max-width);
+  min-height: var(--border-width-strong);
+  border-radius: var(--radius-sm) var(--radius-sm) 0 0;
+  background: var(--color-usage-bar);
+}
+
+.active .bar {
+  background: var(--color-usage-bar-active);
+}
+
+.mark {
+  display: block;
+  align-self: center;
+  width: var(--usage-mark-size);
+  max-width: 100%;
+  height: var(--usage-mark-size);
+}
+
+.mark.hit {
+  background: var(--color-usage-limit);
+  clip-path: polygon(50% 0, 100% 100%, 0 100%);
+}
+
+.axis {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-2);
+  margin: 0;
+  color: var(--color-text-subtle);
+  font-size: var(--font-size-xs);
+}
+
+.legend {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+
+/* two lines, so the plot stays in place while the days change */
+@media (max-width: 639px) {
+  .readout {
+    min-height: calc(2 * var(--line-height-body) * 1em);
+  }
+}
+
+@media (forced-colors: active) {
+  .bar,
+  .active .bar,
+  .mark.hit {
+    background: CanvasText;
+    forced-color-adjust: none;
+  }
+}

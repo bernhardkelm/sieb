@@ -34,6 +34,6 @@ export const readMetricsInput = (
       : null,
     findingsOpen: findings.filter((finding) => finding.resolvedAt === null).length,
     decisionStates: countDecisionStates(triage.byDecision.values()),
-    checks: readCheckMetrics(db, workerOnline),
+    checks: readCheckMetrics(db, workerOnline, now),
   }
 }

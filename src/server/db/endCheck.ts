@@ -1,23 +1,27 @@
 import type { DatabaseSync } from 'node:sqlite'
 
 import type { ApiToken } from '#core/apiToken.ts'
-import type { CheckedImage, CheckUsage } from '#core/check.ts'
+import type { CheckedImage } from '#core/check.ts'
+import type { CheckUsage } from '#core/checkUsage.ts'
+import type { ReportedRunSettings } from '#core/checkRunSettings.ts'
 import type { CheckedSource } from '#core/privateAccess.ts'
 import { getCheck } from '#server/db/checkRepository.ts'
 import type { StoredCheck } from '#server/db/checkRows.ts'
+import { reportedColumns } from '#server/db/checkRunSettings.ts'
 import { dropCheckToken } from '#server/db/checkTokens.ts'
 import { inTransaction } from '#server/db/inTransaction.ts'
 
 /** How an open check ends */
 export interface CheckOutcome {
   state: 'done' | 'failed' | 'cancelled'
-  error: string | null // failed only
+  error: string | null // failed, or cancelled by sieb
   durationMs: number | null
   usage: CheckUsage | null
   reply: string | null
   pulledDigest?: string | null // done and failed results of the worker only
   pulledImages?: CheckedImage[] // done and failed results of the worker only, primary first
   source?: CheckedSource | null // done and failed results of the worker only
+  settings?: ReportedRunSettings | null // agreeing report of the worker, null keeps what sieb sent
 }
 
 /** An ended check and its deleted token, null when the check had none or it was gone */
@@ -48,12 +52,19 @@ export const failedOutcome = (error: string): CheckOutcome => ({
 })
 
 /**
+ * Returns the outcome of a check sieb cancels itself.
+ * @param {string} reason - Reason for humans
+ * @returns {CheckOutcome} - Cancelled outcome with the reason
+ */
+export const cancelledOutcome = (reason: string): CheckOutcome => ({ ...CANCELLED, error: reason })
+
+/**
  * Returns the newest proposal filed with a token.
  * @param {DatabaseSync} db - Open database
  * @param {number} tokenId - Token id
  * @returns {number | null} - Proposal id, null when the token filed none
  */
-const newestProposalOf = (db: DatabaseSync, tokenId: number): number | null => {
+export const newestProposalOf = (db: DatabaseSync, tokenId: number): number | null => {
   const row = db
     .prepare('SELECT id FROM decision_proposals WHERE token_id = ? ORDER BY id DESC LIMIT 1')
     .get(tokenId) as { id: number } | undefined
@@ -78,16 +89,21 @@ export const endCheck = (
 ): EndedCheck | null =>
   inTransaction(db, () => {
     const proposalId = check.tokenId === null ? null : newestProposalOf(db, check.tokenId)
+    const ran = outcome.settings ? reportedColumns(db, outcome.settings) : null
     const { changes } = db
       .prepare(
-        `UPDATE checks SET state = ?, finished_at = ?, error = ?, duration_ms = ?, usage = ?,
-           reply = ?, proposal_id = ?, pulled_digest = ?, pulled_images = ?, source = ?
+        `UPDATE checks SET state = ?, finished_at = ?, error = ?, cancel_reason = ?,
+           duration_ms = ?, usage = ?,
+           reply = ?, proposal_id = ?, pulled_digest = ?, pulled_images = ?, source = ?,
+           run_settings = COALESCE(?, run_settings),
+           host_list_hash = COALESCE(?, host_list_hash)
          WHERE id = ? AND state IN ('queued', 'running')`,
       )
       .run(
         outcome.state,
         now.toISOString(),
         outcome.state === 'failed' ? outcome.error : null,
+        outcome.state === 'cancelled' ? outcome.error : null,
         outcome.durationMs,
         outcome.usage === null ? null : JSON.stringify(outcome.usage),
         outcome.reply,
@@ -95,6 +111,8 @@ export const endCheck = (
         outcome.pulledDigest ?? null,
         outcome.pulledImages?.length ? JSON.stringify(outcome.pulledImages) : null,
         outcome.source ? JSON.stringify(outcome.source) : null,
+        ran === null ? null : JSON.stringify(ran.settings),
+        ran?.hostListHash ?? null,
         check.id,
       )
 

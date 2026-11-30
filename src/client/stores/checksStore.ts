@@ -4,25 +4,21 @@ import { computed, ref, shallowRef, watch } from 'vue'
 import type { ChecksResponse } from '#core/check.ts'
 import { ApiError } from '@/api/ApiError'
 import { errorMessage } from '@/api/apiRequest'
-import { cancelCheck, createChecks, fetchChecks } from '@/api/checksApi'
-import {
-  checksPollInterval,
-  latestChecksByFinding,
-  openChecksOf,
-} from '@/components/checks/checkLookup'
-import { createInBatches, type CheckBatchResult } from '@/stores/checkBatches'
-import { createCheckLookups } from '@/stores/checkLookups'
+import { fetchChecks } from '@/api/checksApi'
+import { checksPollInterval, openChecksOf } from '@/components/checks/checkLookup'
+import { createChecksCommands } from '@/stores/checksCommands'
 import { createChecksPolling } from '@/stores/checksPolling'
+import { createChecksReads } from '@/stores/checksReads'
 import { useInboxStore } from '@/stores/inboxStore'
 import { useMcpStore } from '@/stores/mcpStore'
 
 /**
- * Holds the Auto-checks: whether the feature is on and the worker online, the running check, the
- * queue and the recent checks, with the latest check per finding for the chips. Polls every 5
- * seconds while a check is open or the Checks page shows, every 60 seconds otherwise, and stops
- * once the server answers that the feature is off or has no checks route. Until the first
- * answer the MCP info decides whether the feature counts as on. A check that leaves the queue
- * refetches the Inbox, so its proposal shows up there at once.
+ * Holds the Auto-checks: whether the feature is on and the worker online, the pause after a Claude
+ * limit, the running check, the queue and the recent checks, how long ended ones are kept, with the
+ * latest check per finding for the chips. Polls every 5 seconds while a check is open or the Checks
+ * page shows, every 60 seconds otherwise, and stops once the server answers that the feature is off
+ * or has no checks route. Until the first answer the MCP info decides whether the feature counts as
+ * on. A check that leaves the queue refetches the Inbox, so its proposal shows up there at once.
  */
 export const useChecksStore = defineStore('checks', () => {
   const mcp = useMcpStore()
@@ -38,14 +34,7 @@ export const useChecksStore = defineStore('checks', () => {
   const enabled = computed(() =>
     missing.value ? false : (response.value?.enabled ?? mcpChecksEnabled.value === true),
   )
-  const workerOnline = computed(() => response.value?.workerOnline === true)
-  const open = computed(() => openChecksOf(response.value))
-  const latest = computed(() => latestChecksByFinding(response.value))
-  const running = computed(() => response.value?.running ?? null)
-  const queued = computed(() => response.value?.queued ?? [])
-  const recent = computed(() => response.value?.recent ?? [])
-  const usage = computed(() => response.value?.usage ?? null)
-  const { latestFor, openFor, rowCheckFor } = createCheckLookups(latest)
+  const reads = createChecksReads(response)
 
   const polling = createChecksPolling(
     () => refresh(),
@@ -60,7 +49,7 @@ export const useChecksStore = defineStore('checks', () => {
    */
   const apply = (next: ChecksResponse): void => {
     const stillOpen = new Set(openChecksOf(next).map((check) => check.id))
-    const finished = open.value.some((check) => !stillOpen.has(check.id))
+    const finished = reads.open.value.some((check) => !stillOpen.has(check.id))
 
     response.value = next
     error.value = null
@@ -100,36 +89,6 @@ export const useChecksStore = defineStore('checks', () => {
     }
   }
 
-  /**
-   * Queues checks for findings in requests of at most MAX_CHECK_FINDINGS, then refetches once,
-   * so the queue and chips update.
-   * @param {readonly number[]} findingIds - Finding ids
-   * @param {boolean} force - Queues findings an open proposal already covers
-   * @returns {Promise<CheckBatchResult>} - Queued and skipped findings, the failed request if any
-   */
-  const create = async (
-    findingIds: readonly number[],
-    force = false,
-  ): Promise<CheckBatchResult> => {
-    const result = await createInBatches(
-      (ids) => (force ? createChecks(ids, true) : createChecks(ids)),
-      findingIds,
-    )
-
-    polling.runNow()
-    return result
-  }
-
-  /**
-   * Cancels a queued or running check and refetches at once.
-   * @param {number} id - Check id
-   * @returns {Promise<void>} - Resolves once cancelled
-   */
-  const cancel = async (id: number): Promise<void> => {
-    await cancelCheck(id)
-    polling.runNow()
-  }
-
   watch(mcpChecksEnabled, (value) => {
     if (value === false && response.value === null) {
       polling.stop()
@@ -141,18 +100,9 @@ export const useChecksStore = defineStore('checks', () => {
     loaded,
     error,
     enabled,
-    workerOnline,
-    open,
-    running,
-    queued,
-    recent,
-    usage,
-    latestFor,
-    openFor,
-    rowCheckFor,
+    ...reads,
     refresh,
-    create,
-    cancel,
+    ...createChecksCommands(polling.runNow),
     startPolling: polling.start,
     stopPolling: polling.stop,
     showPage: polling.showPage,

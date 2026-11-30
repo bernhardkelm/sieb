@@ -5,6 +5,7 @@ import type { Proposal, ProposalDecisionRef } from '#core/proposalRecord.ts'
 
 export type ProposalCommandError =
   | 'not_found'
+  | 'access_ended' // the token of the proposer ended before the proposal arrived
   | 'proposal_closed' // no longer open, with its state
   | 'proposal_conflict' // the expected decisions differ from the current ones
   | 'unknown_finding' // a target image has no open finding of the vulnerability

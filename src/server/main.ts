@@ -3,6 +3,7 @@ import { serve } from '@hono/node-server'
 import { errorMessage } from '#core/errorMessage.ts'
 import { readAppVersion } from '#server/appVersion.ts'
 import { startAuthCleanup } from '#server/auth/authCleanup.ts'
+import { startCheckRetention } from '#server/checks/checkRetention.ts'
 import { startChecks } from '#server/checks/startChecks.ts'
 import { systemClock } from '#server/clock.ts'
 import { readConfig } from '#server/config.ts'
@@ -25,8 +26,9 @@ import { createPullProber } from '#server/visibility/pullProber.ts'
  * Opens the database, starts the sync scheduler, the KEV catalog refreshes and the HTTP server
  * with the configuration from the environment, plus the /metrics listener with
  * SIEB_METRICS_PORT, the /worker listener and timeout sweep with SIEB_CHECKS_ENABLED, the
- * on-demand pull probe of own images outside mock mode and the session and token cleanup, seeds synthetic stats history after
- * the first mock sync, and shuts all of it down on SIGINT and SIGTERM.
+ * on-demand pull probe of own images outside mock mode, the session and token cleanup and the
+ * deletion of old checks, seeds synthetic stats history after the first mock sync, and shuts all
+ * of it down on SIGINT and SIGTERM.
  * @returns {void}
  */
 const main = (): void => {
@@ -94,6 +96,11 @@ const main = (): void => {
           },
         )
   const authCleanup = startAuthCleanup({ db, clock })
+  const checkRetention = startCheckRetention({
+    db,
+    clock,
+    retentionDays: config.checkRetentionDays,
+  })
 
   console.log(`[sieb] auth mode ${config.authMode}`)
   const privateAccess = privateAccessLine(config)
@@ -136,6 +143,7 @@ const main = (): void => {
     scheduler.stop()
     kevCatalog?.stop()
     authCleanup.stop()
+    checkRetention.stop()
     checks?.stop()
     metricsServer?.close()
     server.close(() => {

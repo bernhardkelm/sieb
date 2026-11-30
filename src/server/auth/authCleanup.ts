@@ -1,17 +1,13 @@
 import type { DatabaseSync } from 'node:sqlite'
 
 import type { Clock } from '#core/clock.ts'
-import { errorMessage } from '#core/errorMessage.ts'
 import { deleteStaleTokens } from '#server/db/apiTokenCleanup.ts'
 import { deleteStaleSeenMarks } from '#server/db/inboxRepository.ts'
 import { deleteExpiredSessions } from '#server/db/sessionRepository.ts'
 import { MINUTE_MS } from '#core/timeUnits.ts'
+import { repeatTask, type RepeatedTask } from '#server/repeatTask.ts'
 
 export const AUTH_CLEANUP_INTERVAL_MS = 15 * MINUTE_MS
-
-export interface AuthCleanup {
-  stop: () => void
-}
 
 /**
  * Runs the credential cleanup right away and then every interval: expired sessions (lookups
@@ -19,7 +15,7 @@ export interface AuthCleanup {
  * revoked or expired more than 90 days ago and Inbox seen marks older than 30 days. Logs what
  * it removed.
  * @param {{ db: DatabaseSync; clock: Clock; log?: (message: string) => void; intervalMs?: number }} deps - Database, clock, logger, interval
- * @returns {AuthCleanup} - Handle to stop the timer
+ * @returns {RepeatedTask} - Handle to stop the timer
  */
 export const startAuthCleanup = ({
   db,
@@ -31,13 +27,10 @@ export const startAuthCleanup = ({
   clock: Clock
   log?: (message: string) => void
   intervalMs?: number
-}): AuthCleanup => {
-  /**
-   * Runs one cleanup without letting an error escape the timer.
-   * @returns {void}
-   */
-  const tick = (): void => {
-    try {
+}): RepeatedTask =>
+  repeatTask(
+    'auth cleanup',
+    () => {
       const now = clock()
       const sessions = deleteExpiredSessions(db, now)
       const tokens = deleteStaleTokens(db, now)
@@ -54,17 +47,7 @@ export const startAuthCleanup = ({
       if (seenMarks > 0) {
         log(`[sieb] inbox cleanup removed ${seenMarks} old seen marks`)
       }
-    } catch (error) {
-      log(`[sieb] auth cleanup failed: ${errorMessage(error)}`)
-    }
-  }
-
-  tick()
-  const timer = setInterval(tick, intervalMs)
-
-  return {
-    stop: () => {
-      clearInterval(timer)
     },
-  }
-}
+    intervalMs,
+    log,
+  )

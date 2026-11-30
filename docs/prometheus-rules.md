@@ -344,6 +344,8 @@ The second catches a queue that does not move, for example a worker that polls b
     sieb_checks_open{state="queued"} > 0
     and on ()
     sieb_checks_open{state="running"} == 0
+    unless on ()
+    sieb_checks_paused == 1
   for: 1h
   labels:
     severity: warning
@@ -351,9 +353,9 @@ The second catches a queue that does not move, for example a worker that polls b
 
 Neither fires while sieb itself is not scraped; [SiebDown](#siebdown) covers that. The worker runs
 one check at a time, so a long queue alone does not fire `SiebChecksStuck` as long as a check is
-running.
+running. A queue that waits for a [Claude limit](auto-check.md#claude-limits) does not fire it either.
 
-Two queries help with reports. The average run time over a week:
+Three queries help with reports. The average run time over a week:
 
 ```promql
 increase(sieb_check_duration_seconds_sum[7d]) / increase(sieb_check_duration_seconds_count[7d])
@@ -363,6 +365,12 @@ The failed checks of a week:
 
 ```promql
 increase(sieb_checks_finished_total{status="failed"}[7d])
+```
+
+The Claude limits of a week that stopped a check, by limit:
+
+```promql
+increase(sieb_check_limit_hits_total[7d])
 ```
 
 ## See also

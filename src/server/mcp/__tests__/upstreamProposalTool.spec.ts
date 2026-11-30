@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest'
 
 import { validateAcceptEdits } from '#core/proposalAcceptEdits.ts'
 import { acceptProposal } from '#server/db/acceptProposal.ts'
+import { createDecision } from '#server/db/createDecision.ts'
 import { getProposal } from '#server/db/proposalRepository.ts'
 import { createMcpServer } from '#server/mcp/createMcpServer.ts'
 import type { McpToolDeps } from '#server/mcp/mcpToolDeps.ts'
@@ -155,8 +156,26 @@ describe('propose_decision with an upstream_pending fix', () => {
       now: deps.clock(),
     })
 
+    createDecision(
+      deps.db,
+      {
+        vulnId: 'CVE-2025-2000',
+        scope: 'all',
+        imageRef: null,
+        status: 'fix_planned',
+        justification: null,
+        reason: 'upgrade planned',
+        expiresAt: null,
+        upstreamPending: false,
+        waitingFor: null,
+      },
+      'alice',
+      deps.clock(),
+    )
+
     const finding = await call(client, 'get_finding', { vulnId: KEV_CVE, imageRef: AUTHENTIK })
     const waiting = await call(client, 'list_decisions', { state: 'upstream_pending' })
+    const action = await call(client, 'list_decisions', { state: 'needs_action' })
     const found = await call(client, 'search_findings', { upstreamPending: true })
     const others = await call(client, 'search_findings', { upstreamPending: false })
 
@@ -166,6 +185,7 @@ describe('propose_decision with an upstream_pending fix', () => {
       untrusted: { waitingFor: WAITING_FOR },
     })
     expect(waiting.decisions.map((item: Output) => item.vulnId)).toEqual([KEV_CVE])
+    expect(action.decisions.map((item: Output) => item.vulnId)).toEqual(['CVE-2025-2000'])
     expect(found.findings.map((item: Output) => item.vulnId)).toEqual([KEV_CVE])
     expect(others.findings.map((item: Output) => item.vulnId)).not.toContain(KEV_CVE)
   })

@@ -46,6 +46,17 @@ describe('createWorkerApi', () => {
     )
   })
 
+  it('reads the pause of an answer without a check', async () => {
+    const answer = (value: string): Response =>
+      new Response(null, { status: 204, headers: { 'retry-after': value } })
+
+    expect(await setup(answer('1800')).api.claim()).toEqual({ pausedMs: 1_800_000 })
+
+    for (const odd of ['0', '-5', 'soon', '99999999', 'Wed, 21 Oct 2026 07:28:00 GMT']) {
+      expect(await setup(answer(odd)).api.claim()).toBeNull()
+    }
+  })
+
   it('rejects claims whose values could reach a command line unchecked', async () => {
     const flag = setup(Response.json({ ...CLAIM, imageRef: '--insecure' })).api.claim()
     const header = setup(Response.json({ ...CLAIM, token: 'a\nb' })).api.claim()

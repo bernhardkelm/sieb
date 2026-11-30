@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { reactive } from 'vue'
 
 import type { ProposalAcceptResponse, ProposalDetail } from '#core/proposalApiTypes.ts'
-import { mountWithProviders } from '@/__tests__/mountWithProviders'
+import { mountOnAppRoutes } from '@/__tests__/mountOnAppRoutes'
 import {
   buildDecisionView,
   buildProposal,
@@ -38,7 +38,7 @@ let props: { proposalId: number; onResolved: () => void }
  */
 const review = async (): Promise<HTMLElement> => {
   props = reactive({ proposalId: 7, onResolved: vi.fn<() => void>() })
-  wrapper = mountWithProviders(ProposalReview, props)
+  wrapper = (await mountOnAppRoutes(ProposalReview, props, '/inbox/proposals/7')).wrapper
   await flushPromises()
   return wrapper.get<HTMLElement>('.proposal-review').element
 }

@@ -37,7 +37,13 @@ onBeforeUnmount(() => {
 
 <template>
   <header class="top-bar" data-sticky-edge="top">
-    <h1 class="title">{{ title }}</h1>
+    <h1 class="title">
+      <template v-if="route.meta.shortTitle">
+        <span class="full">{{ title }}</span>
+        <span class="short">{{ route.meta.shortTitle }}</span>
+      </template>
+      <template v-else>{{ title }}</template>
+    </h1>
     <div class="tools">
       <SyncControl
         :last-sync-at="sync.lastSyncAt"
@@ -78,6 +84,10 @@ onBeforeUnmount(() => {
   font-size: var(--font-size-lg);
 }
 
+.title .short {
+  display: none;
+}
+
 .tools {
   display: flex;
   align-items: center;
@@ -94,6 +104,14 @@ onBeforeUnmount(() => {
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
+  }
+
+  .title .full {
+    display: none;
+  }
+
+  .title .short {
+    display: inline;
   }
 
   .tools {

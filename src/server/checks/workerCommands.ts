@@ -1,27 +1,43 @@
-import type { CheckPhase, WorkerClaim, WorkerResult } from '#core/check.ts'
+import type { CheckPhase } from '#core/check.ts'
+import type { WorkerClaim } from '#core/workerProtocol.ts'
 import { buildCheckPrompt } from '#core/checkPrompt.ts'
-import { checkedImagesOf } from '#core/checkPull.ts'
 import type { CheckContext } from '#server/checks/checkContext.ts'
-import { claimLogLine, endLogLine, endLogLines } from '#server/checks/checkLogLines.ts'
+import { claimLogLine, endLogLine } from '#server/checks/checkLogLines.ts'
 import { expireAndLog } from '#server/checks/readChecks.ts'
 import { getCheck, touchRunningCheck } from '#server/db/checkRepository.ts'
 import { claimCheck } from '#server/db/claimCheck.ts'
-import { endCheck } from '#server/db/endCheck.ts'
-import { listInstances } from '#server/db/instanceRepository.ts'
+import { readPause } from '#server/db/limitHits.ts'
 import { triageWorkflow } from '#server/mcp/triagePromptText.ts'
 import { tokenLogLine } from '#server/tokenLogLine.ts'
 
 export type WorkerUpdate = 'ok' | 'not_found' | 'not_running'
 
 /**
- * Starts the next queued check for the worker after failing timed out ones. The prompt carries the
+ * Returns how long a Claude limit still pauses the claims.
+ * @param {CheckContext} context - Check context
+ * @returns {number | null} - Whole seconds, null without a pause
+ */
+export const pausedSeconds = (context: CheckContext): number | null => {
+  const now = context.clock()
+  const pause = readPause(context.db, now)
+
+  return pause === null ? null : Math.ceil((Date.parse(pause.until) - now.getTime()) / 1000)
+}
+
+/**
+ * Starts the next queued check for the worker after failing timed out ones, unless a Claude limit
+ * pauses the claims. The prompt carries the
  * full triage workflow, a headless run cannot load the triage_finding prompt. The answer is the
  * only place the token secret appears.
  * @param {CheckContext} context - Check context
- * @returns {WorkerClaim | null} - Assignment, null while a check runs or the queue is empty
+ * @returns {WorkerClaim | null} - Assignment, null during a pause, while a check runs or the queue is empty
  */
 export const claimForWorker = (context: CheckContext): WorkerClaim | null => {
   expireAndLog(context)
+
+  if (readPause(context.db, context.clock()) !== null) {
+    return null
+  }
 
   const { claimed, skipped } = claimCheck(
     context.db,
@@ -41,7 +57,7 @@ export const claimForWorker = (context: CheckContext): WorkerClaim | null => {
     return null
   }
 
-  const { check, finding, instances, pull, token, secret } = claimed
+  const { check, finding, instances, pull, token, secret, settings } = claimed
 
   context.log(tokenLogLine('created', token))
   context.log(claimLogLine(check, token))
@@ -58,6 +74,8 @@ export const claimForWorker = (context: CheckContext): WorkerClaim | null => {
     token: secret,
     timeoutSeconds: context.timeoutSeconds,
     maxTurns: context.maxTurns,
+    attempt: check.limitReturns,
+    settings,
   }
 }
 
@@ -81,57 +99,4 @@ export const recordHeartbeat = (
   }
 
   return getCheck(context.db, id) === null ? 'not_found' : 'not_running'
-}
-
-/**
- * Ends a running check with the worker's result, links the proposal its token filed and
- * deletes the token. The exported digests are stored with the tags the finding's instances
- * name for them, and the repository the worker checked out with them.
- * @param {CheckContext} context - Check context
- * @param {number} id - Check id
- * @param {WorkerResult} result - Validated result
- * @returns {WorkerUpdate} - ok, not_found for an unknown check, not_running once it ended
- */
-export const recordResult = (
-  context: CheckContext,
-  id: number,
-  result: WorkerResult,
-): WorkerUpdate => {
-  expireAndLog(context)
-
-  const check = getCheck(context.db, id)
-
-  if (check === null) {
-    return 'not_found'
-  }
-
-  const digests = result.pulledDigests ?? (result.pulledDigest ? [result.pulledDigest] : [])
-  const ended =
-    check.state === 'running'
-      ? endCheck(
-          context.db,
-          check,
-          {
-            state: result.status,
-            error: result.error,
-            durationMs: result.durationMs,
-            usage: result.usage,
-            reply: result.reply,
-            pulledDigest: result.pulledDigest ?? null,
-            pulledImages: checkedImagesOf(digests, listInstances(context.db, check.findingId)),
-            source: result.source ?? null,
-          },
-          context.clock(),
-        )
-      : null
-
-  if (ended === null) {
-    return 'not_running'
-  }
-
-  for (const line of endLogLines(ended, 'result')) {
-    context.log(line)
-  }
-
-  return 'ok'
 }

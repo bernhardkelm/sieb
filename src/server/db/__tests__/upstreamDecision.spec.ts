@@ -11,7 +11,7 @@ import { validateAcceptEdits } from '#core/proposalAcceptEdits.ts'
 import { DEFAULT_PUBLIC_REGISTRIES } from '#core/registryHost.ts'
 import { acceptProposal } from '#server/db/acceptProposal.ts'
 import { createDecision } from '#server/db/createDecision.ts'
-import { createProposal } from '#server/db/createProposal.ts'
+import { fileProposal } from '#server/db/__tests__/fileProposal.ts'
 import { listDecisionEvents } from '#server/db/decisionEventRepository.ts'
 import { findCurrentDecision, getDecision } from '#server/db/decisionRepository.ts'
 import { MIGRATIONS, runMigrations, schemaVersion } from '#server/db/migrations.ts'
@@ -59,7 +59,7 @@ const WAITING: DecisionInput = {
  * @returns {number} - Proposal id
  */
 const proposeUpstream = (db: DatabaseSync, reviewDate = REVIEW): number => {
-  const result = createProposal(
+  const result = fileProposal(
     db,
     buildProposalInput({
       verdict: 'fix_planned',

@@ -8,7 +8,7 @@ import AppIcon from '@/components/icons/AppIcon.vue'
 import ClaimBox from '@/components/proposals/ClaimBox.vue'
 import ConfidenceChip from '@/components/proposals/ConfidenceChip.vue'
 import VerdictChip from '@/components/proposals/VerdictChip.vue'
-import { proposerLine } from '@/components/proposals/proposalText'
+import ProposerLine from '@/components/proposals/ProposerLine.vue'
 import { PROPOSAL_PARAM, ROUTE_NAMES } from '@/router/routeNames'
 import { useProposalsStore } from '@/stores/proposalsStore'
 
@@ -48,7 +48,9 @@ onMounted(() => {
         <AppIcon name="arrow-right" class="arrow" />
       </RouterLink>
     </div>
-    <p class="meta">{{ proposerLine(proposal) }} · <RelativeTime :value="proposal.createdAt" /></p>
+    <p class="meta">
+      <ProposerLine :proposal="proposal" /> · <RelativeTime :value="proposal.createdAt" />
+    </p>
   </ClaimBox>
 </template>
 

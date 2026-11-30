@@ -3,11 +3,12 @@ import type { DatabaseSync } from 'node:sqlite'
 
 import { describe, expect, it } from 'vitest'
 
-import type { WorkerResult } from '#core/check.ts'
+import type { WorkerResult } from '#core/workerProtocol.ts'
 import { checkFixture, DIGEST, NGINX, START } from '#server/checks/__tests__/checkFixtures.ts'
-import { readChecks } from '#server/checks/readChecks.ts'
+import { readDetail } from '#server/checks/readChecks.ts'
 import { queueForUser } from '#server/checks/userCommands.ts'
-import { claimForWorker, recordResult } from '#server/checks/workerCommands.ts'
+import { recordResult } from '#server/checks/recordResult.ts'
+import { claimForWorker } from '#server/checks/workerCommands.ts'
 
 const RESULT: WorkerResult = {
   status: 'done',
@@ -103,16 +104,11 @@ describe('claim images', () => {
 
     recordResult(context, second, { ...RESULT, pulledDigest: digest('f') })
 
-    const recent = readChecks(context).recent
-
-    expect(recent.find((check) => check.id === first)?.pulledImages).toEqual([
+    expect(readDetail(context, first)?.pulledImages).toEqual([
       { digest: DIGEST, tag: expect.any(String) },
       { digest: digest('c'), tag: '1.26' },
     ])
-    expect(recent.find((check) => check.id === second)).toMatchObject({
-      pulledDigest: digest('f'),
-      pulledImages: [{ digest: digest('f'), tag: '7.4' }],
-    })
+    expect(readDetail(context, second)?.pulledImages).toEqual([{ digest: digest('f'), tag: '7.4' }])
   })
 
   it('reads a check without stored images from its pulled digest', () => {
@@ -128,6 +124,6 @@ describe('claim images', () => {
     )
     db.prepare('UPDATE checks SET pulled_images = NULL').run()
 
-    expect(readChecks(context).recent[0]?.pulledImages).toEqual([{ digest: DIGEST, tag: null }])
+    expect(readDetail(context, id)?.pulledImages).toEqual([{ digest: DIGEST, tag: null }])
   })
 })

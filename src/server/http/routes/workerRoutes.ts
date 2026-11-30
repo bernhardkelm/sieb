@@ -2,10 +2,11 @@ import type { Context } from 'hono'
 import { Hono } from 'hono'
 
 import type { ErrorBody } from '#core/errorApiTypes.ts'
-import type { WorkerClaim } from '#core/check.ts'
+import type { WorkerClaim } from '#core/workerProtocol.ts'
 import { validateHeartbeat, validateWorkerResult } from '#core/checkValidation.ts'
 import type { CheckContext } from '#server/checks/checkContext.ts'
-import { claimForWorker, recordHeartbeat, recordResult } from '#server/checks/workerCommands.ts'
+import { recordResult } from '#server/checks/recordResult.ts'
+import { claimForWorker, pausedSeconds, recordHeartbeat } from '#server/checks/workerCommands.ts'
 import type { WorkerUpdate } from '#server/checks/workerCommands.ts'
 import type { AppEnv } from '#server/http/AppEnv.ts'
 import { parseId } from '#server/http/pathParams.ts'
@@ -32,7 +33,7 @@ const updateAnswer = (c: Context<AppEnv>, update: WorkerUpdate): Response => {
 
 /**
  * Creates the worker routes behind the worker secret: POST /claim hands out the next check or
- * answers 204, POST /checks/:id/heartbeat keeps a running check alive, POST /checks/:id/result
+ * answers 204, with Retry-After while a Claude limit pauses the claims, POST /checks/:id/heartbeat keeps a running check alive, POST /checks/:id/result
  * ends it. Heartbeats and results of an ended check answer 409, which tells the worker to stop.
  * @param {CheckContext} context - Check context shared with the client routes
  * @returns {Hono<AppEnv>} - Routes, mounted at /worker
@@ -44,7 +45,18 @@ export const createWorkerRoutes = (context: CheckContext): Hono<AppEnv> => {
     const claim = claimForWorker(context)
 
     c.header('Cache-Control', 'no-store')
-    return claim === null ? c.body(null, 204) : c.json<WorkerClaim>(claim)
+
+    if (claim !== null) {
+      return c.json<WorkerClaim>(claim)
+    }
+
+    const seconds = pausedSeconds(context)
+
+    if (seconds !== null) {
+      c.header('Retry-After', String(seconds))
+    }
+
+    return c.body(null, 204)
   })
 
   routes.post('/checks/:id/heartbeat', async (c) => {

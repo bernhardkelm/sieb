@@ -1,7 +1,8 @@
 import { flushPromises } from '@vue/test-utils'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-import type { CheckCreateResponse, ChecksResponse } from '#core/check.ts'
+import type { ChecksResponse } from '#core/check.ts'
+import type { CheckCreateResponse } from '#core/checkQueueing.ts'
 import { buildCheck, buildChecksResponse } from '@/__tests__/checkBuilders'
 import { mountOnAppRoutes } from '@/__tests__/mountOnAppRoutes'
 import { createChecks, fetchChecks } from '@/api/checksApi'

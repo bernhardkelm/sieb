@@ -142,3 +142,46 @@ export const insertTokenProposal = (
       .run(vulnId, refs, refs, proposedBy, tokenId, START.toISOString()).lastInsertRowid,
   )
 }
+
+/**
+ * Inserts an ended check without going through the queue.
+ * @param {DatabaseSync} db - Database
+ * @param {{ state?: 'done' | 'failed' | 'cancelled'; finishedAt?: Date; findingId?: number; requestedBy?: string; durationMs?: number | null; proposalId?: number | null; reply?: string | null }} check - Columns to set
+ * @returns {number} - Check id
+ */
+export const insertEndedCheck = (
+  db: DatabaseSync,
+  check: {
+    state?: 'done' | 'failed' | 'cancelled'
+    finishedAt?: Date
+    findingId?: number
+    requestedBy?: string
+    durationMs?: number | null
+    proposalId?: number | null
+    reply?: string | null
+  } = {},
+): number => {
+  const finishedAt = check.finishedAt ?? START
+  const startedAt = new Date(finishedAt.getTime() - 60_000).toISOString()
+
+  return Number(
+    db
+      .prepare(
+        `INSERT INTO checks (finding_id, vuln_id, image_ref, requested_by, state, created_at,
+           started_at, finished_at, duration_ms, proposal_id, reply)
+         VALUES (?, 'CVE-2025-1000', ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      )
+      .run(
+        check.findingId ?? 1,
+        NGINX,
+        check.requestedBy ?? 'alice',
+        check.state ?? 'done',
+        startedAt,
+        startedAt,
+        finishedAt.toISOString(),
+        check.durationMs ?? null,
+        check.proposalId ?? null,
+        check.reply ?? null,
+      ).lastInsertRowid,
+  )
+}

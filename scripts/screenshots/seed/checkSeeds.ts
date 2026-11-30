@@ -1,4 +1,4 @@
-import type { CheckUsage } from '#core/check.ts'
+import type { CheckUsage } from '#core/checkUsage.ts'
 import type { CheckedSource } from '#core/privateAccess.ts'
 import { REVIEW_PROPOSAL } from '#scripts/screenshots/seed/reviewProposal.ts'
 import { IMAGE } from '#scripts/screenshots/seed/seedImages.ts'

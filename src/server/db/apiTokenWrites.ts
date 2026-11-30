@@ -19,8 +19,8 @@ export interface NewToken {
 
 /**
  * Stores a new token without the live-token cap, for callers that enforce their own limits. Its
- * id lies above every token id and every token_id of a proposal or check, so the id of a deleted
- * token that proposals or checks still name is never handed out again.
+ * id lies above every token id and every token_id of a proposal, check or limit hit, so the id of a
+ * deleted token that one of them still names is never handed out again.
  * @param {DatabaseSync} db - Open database
  * @param {NewToken} token - Owner, validated input, display prefix, secret hash and check
  * @param {Date} now - Creation time
@@ -39,6 +39,7 @@ export const storeToken = (
          SELECT MAX(id) AS id FROM api_tokens
          UNION ALL SELECT MAX(token_id) FROM decision_proposals
          UNION ALL SELECT MAX(token_id) FROM checks
+         UNION ALL SELECT MAX(token_id) FROM check_limit_hits
        )), ?, ?, ?, ?, ?, ?, ?, ?)`,
     )
     .run(

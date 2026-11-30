@@ -43,6 +43,10 @@ In scope:
 - Stored access credentials: a way to read a secret back through the API, to open a sealed
   credential without `SIEB_CREDENTIALS_KEY`, or to make a credential cover hosts or paths it was
   not stored for.
+- The WebFetch host list: a way to store or send a host that
+  [Hosts sieb accepts](docs/reference/auto-check-internals.md#hosts-sieb-accepts) rules out, to make a
+  check run with a list other than the one in force, to change the settings without a signed-in user,
+  for example with a check token, or to change or remove entries of the change log.
 - The credential test and the pull probe reaching cluster-internal or private addresses.
 
 Out of scope: what Claude does with the files, source code and web pages it is allowed to read

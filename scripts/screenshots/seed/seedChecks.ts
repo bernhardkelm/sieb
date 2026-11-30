@@ -1,4 +1,6 @@
-import type { CheckCreateResponse, ChecksResponse, WorkerClaim } from '#core/check.ts'
+import type { ChecksResponse } from '#core/check.ts'
+import type { CheckCreateResponse } from '#core/checkQueueing.ts'
+import type { WorkerClaim } from '#core/workerProtocol.ts'
 import { finishedChecks, type FinishedCheckSeed } from '#scripts/screenshots/seed/checkSeeds.ts'
 import { acceptProposal } from '#scripts/screenshots/seed/proposalActions.ts'
 import { REVIEW_PROPOSAL, REVIEW_RELATED } from '#scripts/screenshots/seed/reviewProposal.ts'
@@ -13,6 +15,7 @@ export interface CheckTargets {
 
 export interface SeededChecks {
   runningCheckId: number
+  detailCheckId: number // newest finished check, done with a proposal
 }
 
 const CHECK_CLIENT: McpClient = { name: 'claude-code', userAgent: 'claude-code/2.1.4 (sdk-cli)' }
@@ -45,13 +48,13 @@ const queue = async (
  * @param {SiebApi} api - Seed client
  * @param {FinishedCheckSeed} seed - Check outcome
  * @param {FindingLookup} id - Finding lookup
- * @returns {Promise<void>} - Resolves once the result is stored
+ * @returns {Promise<number>} - Check id, once the result is stored
  */
 const runCheck = async (
   api: SiebApi,
   seed: FinishedCheckSeed,
   id: FindingLookup,
-): Promise<void> => {
+): Promise<number> => {
   await queue(api, [id(seed.vulnId, seed.imageRef)])
   const claim = await api.worker<WorkerClaim>('/claim')
   const digests = (claim.images ?? []).flatMap((image) => image.imageDigest ?? [])
@@ -81,6 +84,8 @@ const runCheck = async (
     pulledDigests: digests,
     source: seed.source,
   })
+
+  return claim.checkId
 }
 
 /**
@@ -91,7 +96,7 @@ const runCheck = async (
  * @param {FindingLookup} id - Finding lookup
  * @param {CheckTargets} targets - Findings of the running, cancelled and queued checks
  * @param {string} otherUser - Second user
- * @returns {Promise<SeededChecks>} - Id of the running check, which needs heartbeats
+ * @returns {Promise<SeededChecks>} - Ids of the running check, which needs heartbeats, and of the newest finished one
  */
 export const seedChecks = async (
   api: SiebApi,
@@ -105,8 +110,10 @@ export const seedChecks = async (
     await api.request('DELETE', `/api/checks/${check.id}`)
   }
 
+  let detailCheckId = 0
+
   for (const seed of finishedChecks()) {
-    await runCheck(api, seed, id)
+    detailCheckId = await runCheck(api, seed, id)
 
     if (seed.accept) {
       await acceptProposal(api, seed.vulnId, seed.imageRef)
@@ -128,5 +135,5 @@ export const seedChecks = async (
     throw new Error('the running check did not stay running')
   }
 
-  return { runningCheckId: running.checkId }
+  return { runningCheckId: running.checkId, detailCheckId }
 }

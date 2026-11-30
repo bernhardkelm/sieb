@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest'
 
 import { readCheckerConfig } from '#checker/checkerConfig.ts'
-import { DEFAULT_WEB_DOMAINS } from '#checker/config/webDomains.ts'
+import { DEFAULT_WEB_HOSTS } from '#core/webHosts/defaultWebHosts.ts'
 
 const ENV = {
   SIEB_WORKER_URL: 'http://sieb:3101/',
@@ -45,7 +45,7 @@ describe('readCheckerConfig', () => {
       imageMaxBytes: 4 * 1024 ** 3,
       platform: 'linux/amd64',
       path: '/usr/bin:/bin',
-      webDomains: DEFAULT_WEB_DOMAINS,
+      webDomains: DEFAULT_WEB_HOSTS,
       model: null,
       effort: null,
       fetcher: null,
@@ -82,7 +82,7 @@ describe('readCheckerConfig', () => {
   })
 
   it('lists the advisory, source, Go, distro and registry hosts by default', () => {
-    expect(DEFAULT_WEB_DOMAINS).toEqual(
+    expect(DEFAULT_WEB_HOSTS).toEqual(
       expect.arrayContaining([
         'nvd.nist.gov',
         'www.cve.org',

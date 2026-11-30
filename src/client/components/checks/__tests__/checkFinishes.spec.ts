@@ -53,4 +53,56 @@ describe('createCheckFinishTracker', () => {
       [],
     )
   })
+
+  describe('of an escalated check', () => {
+    const FIRST = { ...ended(RUNNING, 'done'), escalatedTo: 5, proposalId: 12 }
+    const SECOND = buildCheck({
+      id: 5,
+      escalates: { checkId: 1, stored: true, proposalId: 12 },
+    })
+
+    /**
+     * Returns the ids announced over a sequence of answers.
+     * @param {Parameters<typeof buildChecksResponse>[0][]} answers - Answers
+     * @returns {number[][]} - Ids per answer
+     */
+    const announced = (...answers: Parameters<typeof buildChecksResponse>[0][]): number[][] => {
+      const tracker = createCheckFinishTracker()
+
+      return answers.map((answer) =>
+        tracker.next(buildChecksResponse(answer), 'alice').map((check) => check.id),
+      )
+    }
+
+    it('stays silent on the first run and announces the second', () => {
+      expect(
+        announced(
+          { running: RUNNING },
+          { queued: [SECOND], recent: [FIRST] },
+          { recent: [ended(SECOND, 'done'), FIRST] },
+          { recent: [ended(SECOND, 'done'), FIRST] },
+        ),
+      ).toEqual([[], [], [5], []])
+    })
+
+    it('announces the second even when both ended between two answers', () => {
+      expect(announced({ running: RUNNING }, { recent: [ended(SECOND, 'failed'), FIRST] })).toEqual(
+        [[], [5]],
+      )
+    })
+
+    it('announces a cancelled one while the first proposal is open, and only then', () => {
+      for (const [proposalState, ids] of [
+        ['open', [5]],
+        ['accepted', []],
+      ] as const) {
+        expect(
+          announced(
+            { queued: [SECOND], recent: [FIRST] },
+            { recent: [ended(SECOND, 'cancelled'), { ...FIRST, proposalState }] },
+          ),
+        ).toEqual([[], ids])
+      }
+    })
+  })
 })

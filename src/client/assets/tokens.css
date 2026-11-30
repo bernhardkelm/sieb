@@ -89,6 +89,9 @@
   --color-stat-surface: color-mix(in srgb, var(--color-surface) 55%, var(--color-sidebar));
   --color-stat-surface-hover: var(--color-surface);
   --color-sparkline: var(--color-accent);
+  --color-usage-bar: color-mix(in srgb, var(--color-accent) 70%, var(--paper));
+  --color-usage-bar-active: var(--color-accent);
+  --color-usage-limit: var(--color-warning);
   --color-sparkline-fill: color-mix(in srgb, var(--color-accent) 10%, transparent);
 
   /* typography */
@@ -162,6 +165,7 @@
   --content-max-width: calc(var(--space-base) * 240);
   --prose-max-width: calc(var(--space-base) * 150);
   --toast-width: calc(var(--space-base) * 90);
+  --toast-bar-height: calc(var(--space-base) * 0.75);
   --textarea-min-height: calc(var(--space-base) * 18);
   --label-width: calc(var(--space-base) * 22);
   --tooltip-max-width: calc(var(--space-base) * 100);
@@ -195,6 +199,10 @@
   --sparkline-height-lg: calc(var(--space-base) * 10);
   --sparkline-stroke: 2px;
   --sparkline-dot-size: calc(var(--space-base) * 1.5);
+  --usage-chart-height: calc(var(--space-base) * 20);
+  --usage-bar-gap: 2px; /* surface gap between the bars of two days */
+  --usage-bar-max-width: calc(var(--space-base) * 6);
+  --usage-mark-size: calc(var(--space-base) * 2);
   --severity-bar-height: calc(var(--space-base) * 2);
   --severity-bar-gap: 2px; /* surface gap between segments */
   --sheet-max-height: 85dvh;

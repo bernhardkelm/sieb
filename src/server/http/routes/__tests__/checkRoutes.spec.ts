@@ -2,9 +2,16 @@
 import { describe, expect, it } from 'vitest'
 
 import type { McpInfoResponse } from '#core/mcpApiTypes.ts'
-import type { CheckCreateResponse, ChecksResponse } from '#core/check.ts'
-import { checkFixture, PUBLIC_URL } from '#server/checks/__tests__/checkFixtures.ts'
-import { claimForWorker, recordResult } from '#server/checks/workerCommands.ts'
+import type { CheckDetail, CheckHistoryResponse, ChecksResponse } from '#core/check.ts'
+import type { CheckCreateResponse } from '#core/checkQueueing.ts'
+import {
+  checkFixture,
+  insertEndedCheck,
+  PUBLIC_URL,
+  START,
+} from '#server/checks/__tests__/checkFixtures.ts'
+import { recordResult } from '#server/checks/recordResult.ts'
+import { claimForWorker } from '#server/checks/workerCommands.ts'
 import { requestJson, testAppDeps } from '#server/http/__tests__/appFixtures.ts'
 import type { AppDeps } from '#server/http/createApp.ts'
 import { createApp } from '#server/http/createApp.ts'
@@ -83,6 +90,118 @@ describe('GET /api/checks', () => {
     expect(recent).toHaveLength(50)
     expect(recent[0]?.id).toBe(52)
     expect(recent[49]?.id).toBe(3)
+  })
+})
+
+describe('GET /api/checks poll payload', () => {
+  it('leaves out replies, usage, its totals and images and names the retention', async () => {
+    const { app, db } = setup()
+
+    insertEndedCheck(db, { reply: 'A long reply' })
+
+    const { body } = await requestJson<ChecksResponse>(app, '/api/checks')
+
+    expect(body.retentionDays).toBe(180)
+    expect(body).not.toHaveProperty('usage')
+    expect(JSON.stringify(body)).not.toContain('A long reply')
+    expect(Object.keys(body.recent[0] ?? {})).not.toEqual(
+      expect.arrayContaining(['usage', 'pulledImages', 'source']),
+    )
+  })
+})
+
+describe('GET /api/checks/history', () => {
+  it('pages through every ended check, newest first, also within one millisecond', async () => {
+    const { app, db, context, findings } = setup()
+    const ids = Array.from({ length: 520 }, (_, index) =>
+      insertEndedCheck(db, { finishedAt: new Date(START.getTime() - Math.floor(index / 3)) }),
+    )
+
+    await requestJson(app, '/api/checks', 'POST', { findingIds: [findings.redis] })
+    claimForWorker(context)
+
+    const seen: number[] = []
+    const sizes: number[] = []
+    let next: string | null = null
+
+    do {
+      const query: string = next === null ? '' : `?before=${encodeURIComponent(next)}`
+      const page = await requestJson<CheckHistoryResponse>(app, `/api/checks/history${query}`)
+
+      seen.push(...page.body.checks.map((check) => check.id))
+      sizes.push(page.body.checks.length)
+      next = page.body.next
+    } while (next !== null)
+
+    expect(sizes).toEqual([250, 250, 20])
+    expect(new Set(seen).size).toBe(520)
+    expect([...seen].sort((a, b) => a - b)).toEqual(ids)
+    expect(seen.slice(0, 3)).toEqual([3, 2, 1])
+  })
+
+  it('answers rows without reply and refuses a malformed cursor', async () => {
+    const { app, db } = setup()
+
+    insertEndedCheck(db, { reply: 'A long reply' })
+
+    const response = await app.request('/api/checks/history')
+
+    expect(response.headers.get('cache-control')).toBe('no-store')
+    expect(await response.text()).not.toContain('A long reply')
+    expect(await requestJson(app, '/api/checks/history?before=1%20OR%201')).toEqual({
+      status: 400,
+      body: { error: 'validation', errors: [{ field: 'before', code: 'invalid' }] },
+    })
+  })
+})
+
+describe('GET /api/checks/:id', () => {
+  it('answers a queued, a running and an ended check with everything stored', async () => {
+    const { app, context, findings } = setup()
+
+    await requestJson(app, '/api/checks', 'POST', { findingIds: [findings.nginx, findings.redis] })
+    const id = claimForWorker(context)?.checkId ?? 0
+
+    expect((await requestJson<CheckDetail>(app, `/api/checks/${id}`)).body).toMatchObject({
+      state: 'running',
+      phase: 'preparing',
+      reply: null,
+      pulledImages: [],
+    })
+    expect((await requestJson<CheckDetail>(app, `/api/checks/${id + 1}`)).body).toMatchObject({
+      state: 'queued',
+      position: 1,
+      latest: true,
+    })
+
+    recordResult(context, id, {
+      status: 'done',
+      error: null,
+      durationMs: 5,
+      usage: null,
+      reply: '<b>not affected</b>',
+    })
+
+    expect((await requestJson<CheckDetail>(app, `/api/checks/${id}`)).body).toMatchObject({
+      state: 'done',
+      phase: null,
+      durationMs: 5,
+      latest: true,
+      reply: '<b>not affected</b>',
+      source: null,
+      usage: null,
+    })
+  })
+
+  it('answers 404 for unknown, deleted and malformed ids', async () => {
+    const { app, db } = setup()
+    const id = insertEndedCheck(db)
+
+    db.exec('DELETE FROM checks')
+
+    for (const path of [id, 9999, 'abc', '0', '-1']) {
+      expect((await requestJson(app, `/api/checks/${path}`)).status).toBe(404)
+    }
   })
 })
 
@@ -165,16 +284,25 @@ describe('Auto-check switched off', () => {
     expect((await requestJson<ChecksResponse>(app, '/api/checks')).body).toEqual({
       enabled: false,
       workerOnline: false,
+      pause: null,
       running: null,
       queued: [],
       recent: [],
-      usage: null,
+      retentionDays: null,
     })
     expect(await requestJson(app, '/api/checks', 'POST', { findingIds: [1] })).toEqual({
       status: 404,
       body: { error: 'checks_disabled' },
     })
     expect((await requestJson(app, '/api/checks/1', 'DELETE')).status).toBe(404)
+
+    for (const path of ['/api/checks/1', '/api/checks/history', '/api/checks/usage']) {
+      expect(await requestJson(app, path)).toEqual({
+        status: 404,
+        body: { error: 'checks_disabled' },
+      })
+    }
+
     expect((await requestJson<McpInfoResponse>(app, '/api/mcp-info')).body.checksEnabled).toBe(
       false,
     )

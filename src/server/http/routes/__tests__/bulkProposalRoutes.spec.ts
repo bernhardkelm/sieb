@@ -10,7 +10,7 @@ import type { ProposalInboxItem } from '#core/inbox/inboxItem.ts'
 import { MAX_BULK_PROPOSALS, type BulkProposalResponse } from '#core/proposalBulk.ts'
 import type { ProposalInput } from '#core/proposalRecord.ts'
 import { DEFAULT_PUBLIC_REGISTRIES } from '#core/registryHost.ts'
-import { createProposal } from '#server/db/createProposal.ts'
+import { fileProposal } from '#server/db/__tests__/fileProposal.ts'
 import type { AppEnv } from '#server/http/AppEnv.ts'
 import type { AppDeps } from '#server/http/createApp.ts'
 
@@ -61,7 +61,7 @@ const propose = (
   finding: FindingView,
   overrides: Partial<ProposalInput> = {},
 ): number => {
-  const result = createProposal(
+  const result = fileProposal(
     deps.db,
     buildProposalInput({ vulnId: finding.vulnId, imageRefs: [finding.imageRef], ...overrides }),
     { proposer: PROPOSER, publicRegistries: DEFAULT_PUBLIC_REGISTRIES, now: TEST_NOW },

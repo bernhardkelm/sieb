@@ -19,6 +19,17 @@ const NO_CHECKS: CheckMetrics = {
   finished: { done: 0, failed: 0, cancelled: 0 },
   durationSecondsSum: 0,
   durationCount: 0,
+  limitHits: {
+    session: 0,
+    weekly: 0,
+    opus: 0,
+    sonnet: 0,
+    fable: 0,
+    usage: 0,
+    rate_limit: 0,
+    overloaded: 0,
+  },
+  paused: false,
   workerOnline: null,
 }
 
@@ -111,7 +122,7 @@ describe('renderMetrics', () => {
     expect(text).toContain('sieb_findings_open 42\n')
     expect(text).toContain('sieb_decisions{state="active"} 3\n')
     expect(text).toContain('sieb_decisions{state="revoked"} 0\n')
-    expect(text.match(/^# HELP /gm)).toHaveLength(8)
+    expect(text.match(/^# HELP /gm)).toHaveLength(9)
     expect(text.endsWith('\n')).toBe(true)
   })
 
