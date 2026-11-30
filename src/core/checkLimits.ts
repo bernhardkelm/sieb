@@ -1,5 +1,15 @@
 import { MINUTE_MS } from '#core/timeUnits.ts'
 
+/** Checks that run at once */
+export const DEFAULT_CHECK_CONCURRENCY = 1
+export const MAX_CHECK_CONCURRENCY = 8
+
+/** Returns after which the next stopped or lost worker fails a check */
+export const MAX_WORKER_RETURNS = 3
+
+/** Returns by stopped or lost workers that leave a check its place in the queue, later ones put it behind */
+export const KEPT_PLACE_WORKER_RETURNS = 1
+
 /** Findings one POST /api/checks may queue */
 export const MAX_CHECK_FINDINGS = 100
 
@@ -78,27 +88,35 @@ export const checkTokenName = (checkId: number): string => `Auto-check #${checkI
 export const checkTokenExpiry = (startedAt: Date, timeoutSeconds: number): Date =>
   new Date(startedAt.getTime() + timeoutSeconds * 1000 + CHECK_TOKEN_GRACE_MS)
 
+/** Why a running check may not go on */
+export type CheckTimeoutError =
+  | { kind: 'lost' } // its worker sends no heartbeats any more, the check goes back to the queue
+  | { kind: 'timed_out'; error: string } // error for humans
+
 /**
  * Returns why a running check has timed out, if it has: no heartbeat for HEARTBEAT_STALE_MS, or
- * running longer than the timeout plus TIMEOUT_MARGIN_MS.
+ * running longer than the timeout plus TIMEOUT_MARGIN_MS. A check both apply to counts as lost.
  * @param {{ startedAt: string; heartbeatAt: string }} check - Start and last heartbeat of a running check
  * @param {Date} now - Current time
  * @param {number} timeoutSeconds - Configured check timeout
- * @returns {string | null} - Error text for humans, null while the check may keep running
+ * @returns {CheckTimeoutError | null} - Kind, with an error text for one that fails, null while the check may keep running
  */
 export const checkTimeoutError = (
   check: { startedAt: string; heartbeatAt: string },
   now: Date,
   timeoutSeconds: number,
-): string | null => {
+): CheckTimeoutError | null => {
   const at = now.getTime()
 
-  if (at - Date.parse(check.startedAt) > timeoutSeconds * 1000 + TIMEOUT_MARGIN_MS) {
-    return `Timed out: the check ran longer than ${timeoutSeconds} seconds.`
+  if (at - Date.parse(check.heartbeatAt) > HEARTBEAT_STALE_MS) {
+    return { kind: 'lost' }
   }
 
-  if (at - Date.parse(check.heartbeatAt) > HEARTBEAT_STALE_MS) {
-    return `Timed out: the worker sent no heartbeat for ${HEARTBEAT_STALE_MS / 1000} seconds.`
+  if (at - Date.parse(check.startedAt) > timeoutSeconds * 1000 + TIMEOUT_MARGIN_MS) {
+    return {
+      kind: 'timed_out',
+      error: `Timed out: the check ran longer than ${timeoutSeconds} seconds.`,
+    }
   }
 
   return null

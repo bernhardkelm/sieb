@@ -26,6 +26,7 @@ describe('Auto-check config', () => {
       fetcherSecret: null,
       timeoutSeconds: 1200,
       maxTurns: 60,
+      concurrency: 1,
     })
     expect(
       readConfig({ ...ON, SIEB_CHECK_TIMEOUT_SECONDS: '600', SIEB_CHECK_MAX_TURNS: '25' }, CWD)
@@ -64,6 +65,21 @@ describe('Auto-check config', () => {
     expect(() => readConfig({ ...ON, SIEB_CHECK_MAX_TURNS: 'many' }, CWD)).toThrow(
       /SIEB_CHECK_MAX_TURNS/,
     )
+  })
+
+  it('reads how many checks run at once, 1 to 8', () => {
+    for (const value of ['', '  ', '1']) {
+      expect(readConfig({ ...ON, SIEB_CHECK_CONCURRENCY: value }, CWD).checks?.concurrency).toBe(1)
+    }
+
+    expect(readConfig({ ...ON, SIEB_CHECK_CONCURRENCY: ' 2 ' }, CWD).checks?.concurrency).toBe(2)
+    expect(readConfig({ ...ON, SIEB_CHECK_CONCURRENCY: '8' }, CWD).checks?.concurrency).toBe(8)
+
+    for (const value of ['0', '-1', '9', '1.5', 'two', '2 workers']) {
+      expect(() => readConfig({ ...ON, SIEB_CHECK_CONCURRENCY: value }, CWD)).toThrow(
+        /SIEB_CHECK_CONCURRENCY must be an integer between 1 and 8/,
+      )
+    }
   })
 
   it('reads the retention of ended checks, also while checks are off', () => {

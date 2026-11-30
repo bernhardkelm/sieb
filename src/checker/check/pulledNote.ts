@@ -1,4 +1,4 @@
-import type { WorkerResult } from '#core/workerProtocol.ts'
+import type { WorkerResultParts } from '#core/workerProtocol.ts'
 import {
   capText,
   MAX_CHECK_ERROR_LENGTH,
@@ -6,8 +6,6 @@ import {
   textLength,
 } from '#core/checkLimits.ts'
 import type { PulledImage } from '#checker/workspace/resolveImage.ts'
-
-type ResultParts = Omit<WorkerResult, 'durationMs'>
 
 const NOTE_MAX_LENGTH = 300
 
@@ -31,11 +29,14 @@ export const pulledNote = (image: PulledImage, extra = 0): string => {
 /**
  * Adds the pulled digests to the result: the note goes into the error of a failed check and
  * after the reply of a finished one, cutting the text before it so the note always fits.
- * @param {ResultParts} parts - Result parts of the check
+ * @param {WorkerResultParts} parts - Result parts of the check
  * @param {PulledImage[]} images - Images in the workspace, primary first, at least one
- * @returns {ResultParts} - Parts with the note, pulledDigest and pulledDigests
+ * @returns {WorkerResultParts} - Parts with the note, pulledDigest and pulledDigests
  */
-export const withPulledImages = (parts: ResultParts, images: PulledImage[]): ResultParts => {
+export const withPulledImages = (
+  parts: WorkerResultParts,
+  images: PulledImage[],
+): WorkerResultParts => {
   const [primary] = images
 
   if (primary === undefined) {

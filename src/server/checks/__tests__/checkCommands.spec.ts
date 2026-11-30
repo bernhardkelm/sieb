@@ -86,6 +86,7 @@ describe('claimForWorker', () => {
       status: 'done',
       error: null,
       durationMs: 1000,
+      attempt: 1,
       usage: null,
       reply: null,
     })
@@ -159,11 +160,11 @@ describe('recordHeartbeat', () => {
     const claim = claimForWorker(context)
     const id = claim?.checkId ?? 0
 
-    expect(recordHeartbeat(context, id, 'investigating')).toBe('ok')
-    expect(readChecks(context).running?.phase).toBe('investigating')
+    expect(recordHeartbeat(context, id, { phase: 'investigating', attempt: 1 })).toBe('ok')
+    expect(readChecks(context).running.map(({ phase }) => phase)).toEqual(['investigating'])
     expect(cancelForUser(context, 'bob', id)).toBe('cancelled')
-    expect(recordHeartbeat(context, id, 'reporting')).toBe('not_running')
-    expect(recordHeartbeat(context, 9999, 'reporting')).toBe('not_found')
+    expect(recordHeartbeat(context, id, { phase: 'reporting', attempt: 1 })).toBe('not_running')
+    expect(recordHeartbeat(context, 9999, { phase: 'reporting', attempt: 1 })).toBe('not_found')
     expect(findTokenByHash(db, hashTokenSecret(claim?.token ?? ''))).toBeNull()
   })
 })
@@ -188,6 +189,7 @@ describe('recordResult', () => {
         status: 'done',
         error: null,
         durationMs: 90_000,
+        attempt: 1,
         usage: USAGE,
         reply: 'Verdict: needs_patch.',
       }),
@@ -211,6 +213,7 @@ describe('recordResult', () => {
         status: 'done',
         error: null,
         durationMs: 1,
+        attempt: 1,
         usage: null,
         reply: null,
       }),
@@ -227,6 +230,7 @@ describe('recordResult', () => {
       status: 'failed',
       error: 'Image export failed.',
       durationMs: 5000,
+      attempt: 1,
       usage: null,
       reply: null,
     })
@@ -240,24 +244,26 @@ describe('recordResult', () => {
 })
 
 describe('timeouts', () => {
-  it('fails a running check without a heartbeat for 2 minutes and revokes its token', () => {
+  it('queues a check without a heartbeat for 2 minutes again and deletes its token', () => {
     const { context, db, findings, advance, logs } = checkFixture()
 
     queueForUser(context, 'alice', [findings.nginx])
     const claim = claimForWorker(context)
+    const id = claim?.checkId ?? 0
 
     advance(119_000)
-    expect(readChecks(context).running?.id).toBe(claim?.checkId)
+    expect(readChecks(context).running.map((check) => check.id)).toEqual([id])
     advance(2000)
 
     const overview = readChecks(context)
 
-    expect(overview.running).toBeNull()
-    expect(overview.recent[0]).toMatchObject({ state: 'failed' })
-    expect(overview.recent[0]?.error).toMatch(/no heartbeat/)
+    expect(overview.running).toEqual([])
+    expect(overview.queued).toMatchObject([{ id, position: 1, limitReturns: 0, workerReturns: 1 }])
     expect(findTokenByHash(db, hashTokenSecret(claim?.token ?? ''))).toBeNull()
-    expect(recordHeartbeat(context, claim?.checkId ?? 0, 'reporting')).toBe('not_running')
-    expect(logs.some((line) => line.includes('failed (timeout)'))).toBe(true)
+    expect(recordHeartbeat(context, id, { phase: 'reporting', attempt: 1 })).toBe('not_running')
+    expect(
+      logs.some((line) => line.includes('returned to the queue (worker lost, return 1)')),
+    ).toBe(true)
   })
 
   it('fails a check that runs past its timeout despite heartbeats', () => {
@@ -268,20 +274,23 @@ describe('timeouts', () => {
 
     for (let step = 0; step < 3; step += 1) {
       advance(60_000)
-      expect(recordHeartbeat(context, id, 'investigating')).toBe('ok')
+      expect(recordHeartbeat(context, id, { phase: 'investigating', attempt: 1 })).toBe('ok')
     }
 
     advance(1000)
-    expect(recordHeartbeat(context, id, 'reporting')).toBe('not_running')
+    expect(recordHeartbeat(context, id, { phase: 'reporting', attempt: 1 })).toBe('not_running')
     expect(readChecks(context).recent[0]?.error).toMatch(/longer than 120 seconds/)
   })
 
   it('lets the next check start once the running one timed out', () => {
-    const { context, findings, advance } = checkFixture()
+    const { context, findings, advance } = checkFixture({ timeoutSeconds: 60 })
 
     queueForUser(context, 'alice', [findings.nginx, findings.redis])
-    claimForWorker(context)
-    advance(121_000)
+    const id = claimForWorker(context)?.checkId ?? 0
+
+    advance(60_000)
+    recordHeartbeat(context, id, { phase: 'investigating', attempt: 1 })
+    advance(61_000)
 
     expect(claimForWorker(context)?.findingId).toBe(findings.redis)
   })

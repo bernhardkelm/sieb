@@ -3,18 +3,25 @@ import { checkedImagesOf } from '#core/checkPull.ts'
 import { agreedSettings } from '#server/checks/agreedSettings.ts'
 import type { CheckContext } from '#server/checks/checkContext.ts'
 import { endLogLines } from '#server/checks/checkLogLines.ts'
-import { escalatedLogLine, replacedLogLine } from '#server/checks/escalationLogLines.ts'
+import { followUpLogLines } from '#server/checks/escalationLogLines.ts'
+import { expireAndLog } from '#server/checks/expireAndLog.ts'
 import { limitLogLines } from '#server/checks/limitLogLines.ts'
-import { expireAndLog } from '#server/checks/readChecks.ts'
 import type { WorkerUpdate } from '#server/checks/workerCommands.ts'
+import { releaseLogLines } from '#server/checks/workerReturnLogLines.ts'
 import { getCheck } from '#server/db/checkRepository.ts'
 import type { StoredCheck } from '#server/db/checkRows.ts'
 import { endCheck, type CheckOutcome } from '#server/db/endCheck.ts'
-import { escalateCheck } from '#server/db/escalateCheck.ts'
+import { followUpCheck } from '#server/db/followUpCheck.ts'
 import { inTransaction } from '#server/db/inTransaction.ts'
 import { listInstances } from '#server/db/instanceRepository.ts'
 import { limitCheck } from '#server/db/limitCheck.ts'
-import { replaceEscalated } from '#server/db/replaceEscalated.ts'
+import { returnCheck } from '#server/db/returnCheck.ts'
+
+/** A check whose run is over, with the log lines of its end */
+interface EndedRun {
+  check: StoredCheck
+  lines: string[]
+}
 
 /**
  * Maps a result to the outcome of the check. The exported digests get the tags the finding's
@@ -22,7 +29,7 @@ import { replaceEscalated } from '#server/db/replaceEscalated.ts'
  * @param {CheckContext} context - Check context
  * @param {StoredCheck} check - Running check
  * @param {WorkerResult} result - Validated result
- * @returns {CheckOutcome} - Outcome, done for a limited result
+ * @returns {CheckOutcome} - Outcome, done for a limited or released result
  */
 const outcomeOf = (
   context: CheckContext,
@@ -45,69 +52,77 @@ const outcomeOf = (
 }
 
 /**
- * Ends a running check, or puts it back into the queue for a limited result.
+ * Ends a running check, or puts it back into the queue for a limited or released result.
  * @param {CheckContext} context - Check context
  * @param {StoredCheck} check - Running check
  * @param {WorkerResult} result - Validated result
- * @returns {{ check: StoredCheck; lines: string[] } | null} - Stored check with its log lines, null when it no longer ran
+ * @returns {EndedRun | null} - Stored check with its log lines, null when it no longer ran
  */
 const endRun = (
   context: CheckContext,
   check: StoredCheck,
   result: WorkerResult,
-): { check: StoredCheck; lines: string[] } | null => {
+): EndedRun | null => {
   const outcome = outcomeOf(context, check, result)
+  const now = context.clock()
 
   if (result.status === 'limited') {
     const limit = result.limit ?? { kind: 'usage', resetsAt: null }
-    const limited = limitCheck(context.db, check, limit, outcome, context.clock())
+    const limited = limitCheck(context.db, check, limit, outcome, now)
 
     return limited === null ? null : { check: limited.check, lines: limitLogLines(limited) }
   }
 
-  const ended = endCheck(context.db, check, outcome, context.clock())
+  if (result.status === 'released') {
+    const released = returnCheck(context.db, check, outcome, now)
+
+    return released === null ? null : { check: released.check, lines: releaseLogLines(released) }
+  }
+
+  const ended = endCheck(context.db, check, outcome, now)
 
   return ended === null ? null : { check: ended.check, lines: endLogLines(ended, 'result') }
 }
 
 /**
- * Stores the result of a running check in one transaction. A done check then replaces the proposal
- * it re-checked, or is escalated itself.
+ * Stores the result of a running check and follows up on it, in one transaction. A result that names
+ * another attempt than the running one belongs to an earlier run.
  * @param {CheckContext} context - Check context
- * @param {StoredCheck} check - Running check
+ * @param {number} id - Check id
  * @param {WorkerResult} result - Validated result
- * @returns {string[] | null} - Log lines, null when the check no longer ran
+ * @returns {string[] | Exclude<WorkerUpdate, 'ok'>} - Log lines, or why nothing was stored
  */
 const storeResult = (
   context: CheckContext,
-  check: StoredCheck,
+  id: number,
   result: WorkerResult,
-): string[] | null =>
+): string[] | Exclude<WorkerUpdate, 'ok'> =>
   inTransaction(context.db, () => {
-    const run = endRun(context, check, result)
+    const check = getCheck(context.db, id)
 
-    if (run === null) {
-      return null
+    if (check === null) {
+      return 'not_found'
     }
 
-    const replaced = replaceEscalated(context.db, run.check, context.clock())
-    const escalated = escalateCheck(context.db, run.check, context.clock())
+    const current = check.state === 'running' && check.attempt === result.attempt
+    const run = current ? endRun(context, check, result) : null
 
-    return [
-      ...run.lines,
-      ...(replaced === null ? [] : [replacedLogLine(run.check, replaced)]),
-      ...(escalated === null ? [] : [escalatedLogLine(escalated)]),
-    ]
+    if (run === null) {
+      return 'not_running'
+    }
+
+    const followUp = followUpCheck(context.db, run.check, context.clock())
+
+    return [...run.lines, ...followUpLogLines(run.check, followUp)]
   })
 
 /**
  * Ends a running check with the worker's result, links the proposal its token filed and deletes the
- * token, or puts it back into the queue when a Claude limit stopped it. A result that names another
- * attempt than the running one repeats the result of an earlier run.
+ * token, or puts it back into the queue when a Claude limit stopped it or its worker released it.
  * @param {CheckContext} context - Check context
  * @param {number} id - Check id
  * @param {WorkerResult} result - Validated result
- * @returns {WorkerUpdate} - ok, not_found for an unknown check, not_running once it ended or went back into the queue
+ * @returns {WorkerUpdate} - ok, not_found for an unknown check, not_running once that run is over
  */
 export const recordResult = (
   context: CheckContext,
@@ -116,20 +131,13 @@ export const recordResult = (
 ): WorkerUpdate => {
   expireAndLog(context)
 
-  const check = getCheck(context.db, id)
+  const stored = storeResult(context, id, result)
 
-  if (check === null) {
-    return 'not_found'
+  if (typeof stored === 'string') {
+    return stored
   }
 
-  const current = (result.attempt ?? check.limitReturns) === check.limitReturns
-  const lines = check.state === 'running' && current ? storeResult(context, check, result) : null
-
-  if (lines === null) {
-    return 'not_running'
-  }
-
-  for (const line of lines) {
+  for (const line of stored) {
     context.log(line)
   }
 

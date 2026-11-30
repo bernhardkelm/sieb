@@ -64,6 +64,7 @@ describe('runCheck', () => {
       preparer: localPreparer,
       now: options.now ?? (() => performance.now()),
       stopSignal: options.stopSignal ?? new AbortController().signal,
+      reportEnd: new AbortController().signal,
       log: () => undefined,
       resultRetryMs: 1,
     })
@@ -72,7 +73,18 @@ describe('runCheck', () => {
   }
 
   it('reports a successful check with usage and reply and wipes the directory', async () => {
-    const { result, results, left } = await run()
+    const beats: WorkerHeartbeat[] = []
+    const { result, results, left } = await run({
+      heartbeat: (body) => {
+        beats.push(body)
+
+        return 'ok'
+      },
+    })
+
+    expect(result.attempt).toBe(CLAIM.attempt)
+    expect(beats.map(({ attempt }) => attempt)).toEqual(beats.map(() => CLAIM.attempt))
+    expect(beats.length).toBeGreaterThan(1)
 
     expect(result).toMatchObject({
       status: 'done',
@@ -232,24 +244,6 @@ describe('runCheck', () => {
       status: 'failed',
       error: expect.stringMatching(/^cancelled or timed out in sieb \(Pulled /),
       usage: null,
-    })
-    expect(left).toEqual([])
-  })
-
-  it('aborts a running export when the worker stops', async () => {
-    const stop = new AbortController()
-    const { result, left } = await run({
-      stopSignal: stop.signal,
-      tools: {
-        'crane export': () => {
-          stop.abort('worker stopped')
-        },
-      },
-    })
-
-    expect(result).toMatchObject({
-      status: 'failed',
-      error: expect.stringMatching(/^worker stopped/),
     })
     expect(left).toEqual([])
   })

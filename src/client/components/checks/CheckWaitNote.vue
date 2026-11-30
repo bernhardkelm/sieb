@@ -3,7 +3,8 @@ import { computed } from 'vue'
 
 import type { CheckView } from '#core/check.ts'
 import { useNow } from '@/composables/useNow'
-import { limitReturnsText, pauseText } from '@/format/checkPauseText'
+import { pauseText } from '@/format/checkPauseText'
+import { checkReturnsTexts } from '@/format/checkReturnsText'
 import { useChecksStore } from '@/stores/checksStore'
 
 const props = defineProps<{
@@ -14,18 +15,18 @@ const checks = useChecksStore()
 const now = useNow()
 
 const texts = computed(() => {
-  const returned = limitReturnsText(props.check.limitReturns)
-  const paused =
-    props.check.state === 'queued' && checks.pause !== null
-      ? pauseText(checks.pause, now.value)
-      : null
+  const returned = checkReturnsTexts(props.check).map(
+    (text) => `${text[0]?.toUpperCase()}${text.slice(1)}`,
+  )
 
-  return [paused, returned && `${returned[0]?.toUpperCase()}${returned.slice(1)}`].filter(Boolean)
+  return props.check.state === 'queued' && checks.pause !== null
+    ? [pauseText(checks.pause, now.value), ...returned]
+    : returned
 })
 </script>
 
 <template>
-  <p v-for="text in texts" :key="text ?? ''" class="check-wait">{{ text }}</p>
+  <p v-for="text in texts" :key="text" class="check-wait">{{ text }}</p>
 </template>
 
 <style scoped>

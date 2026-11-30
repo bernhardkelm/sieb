@@ -17,12 +17,13 @@ const METRICS: CheckMetrics = {
     rate_limit: 0,
     overloaded: 0,
   },
+  workerReturns: 4,
   paused: true,
   workerOnline: true,
 }
 
 describe('renderCheckMetrics', () => {
-  it('renders the open gauge, the finished counter, the duration summary, the limits, the pause and the worker', () => {
+  it('renders the open gauge, the finished counter, the duration summary, the limits, the worker returns, the pause and the worker', () => {
     expect(`${renderCheckMetrics(METRICS).join('\n')}\n`).toBe(
       [
         '# HELP sieb_checks_open Auto-checks waiting or running, by state.',
@@ -48,10 +49,13 @@ describe('renderCheckMetrics', () => {
         'sieb_check_limit_hits_total{limit="usage"} 0',
         'sieb_check_limit_hits_total{limit="rate_limit"} 0',
         'sieb_check_limit_hits_total{limit="overloaded"} 0',
+        '# HELP sieb_check_worker_returns_total Times a stopped or lost worker put an Auto-check back into the queue.',
+        '# TYPE sieb_check_worker_returns_total counter',
+        'sieb_check_worker_returns_total 4',
         '# HELP sieb_checks_paused Whether Auto-checks wait for a Claude limit to reset.',
         '# TYPE sieb_checks_paused gauge',
         'sieb_checks_paused 1',
-        '# HELP sieb_check_worker_online Whether the Auto-check worker reached sieb within the last 90 seconds.',
+        '# HELP sieb_check_worker_online Whether an Auto-check worker reached sieb within the last 90 seconds.',
         '# TYPE sieb_check_worker_online gauge',
         'sieb_check_worker_online 1',
         '',
@@ -67,5 +71,6 @@ describe('renderCheckMetrics', () => {
     expect(off.some((line) => line.includes('sieb_check_worker_online'))).toBe(false)
     expect(off.some((line) => line.includes('sieb_checks_paused'))).toBe(false)
     expect(off).toContain('sieb_checks_open{state="queued"} 3')
+    expect(off).toContain('sieb_check_worker_returns_total 4')
   })
 })

@@ -1,4 +1,4 @@
-import type { WorkerClaim, WorkerResult } from '#core/workerProtocol.ts'
+import type { WorkerClaim, WorkerResultParts } from '#core/workerProtocol.ts'
 import type { ReportedRunSettings } from '#core/checkRunSettings.ts'
 import type { CheckerConfig } from '#checker/checkerConfig.ts'
 import { CheckFailure } from '#checker/CheckFailure.ts'
@@ -25,20 +25,21 @@ export interface ClaudeRunContext {
 
 /**
  * Runs headless Claude Code in the check workspace and maps its output to result parts. The
- * credential reaches Claude on file descriptor 3.
+ * credential reaches Claude on file descriptor 3. A run that ended by itself before the abort
+ * reached it keeps its result.
  * @param {WorkerClaim} claim - Claimed check
  * @param {PreparedCheck} prepared - Prepared and skipped images and the source, named in the prompt
  * @param {CheckLayout} layout - Prepared check paths
  * @param {ClaudeRunContext} context - Runner, config, run settings, abort signal, log and time left
- * @returns {Promise<Omit<WorkerResult, 'durationMs'>>} - Status, error, usage and reply, or the limit that stopped the run
- * @throws {CheckFailure} - When the run was aborted
+ * @returns {Promise<WorkerResultParts>} - Status, error, usage and reply, or the limit that stopped the run
+ * @throws {CheckFailure} - When the run was aborted before Claude had a result
  */
 export const runClaude = async (
   claim: WorkerClaim,
   prepared: PreparedCheck,
   layout: CheckLayout,
   context: ClaudeRunContext,
-): Promise<Omit<WorkerResult, 'durationMs'>> => {
+): Promise<WorkerResultParts> => {
   const { config } = context
   const prompt = workspacePrompt(claim, config.platform, prepared)
   const run = await runCaptured(
@@ -54,11 +55,13 @@ export const runClaude = async (
     { signal: context.signal, timeoutMs: context.timeoutMs, maxStdoutBytes: STDOUT_MAX_BYTES },
   )
 
-  if (run.aborted) {
+  const output = parseClaudeOutput(run.stdout)
+
+  // a killed process has no exit code
+  if (run.aborted && (run.exit.code === null || output === null)) {
     throw new CheckFailure('Claude aborted')
   }
 
-  const output = parseClaudeOutput(run.stdout)
   const result = claudeResult(run, output, claim.timeoutSeconds, new Date())
   const line =
     result.status === 'done'

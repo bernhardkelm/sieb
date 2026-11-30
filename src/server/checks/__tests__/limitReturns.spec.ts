@@ -49,7 +49,7 @@ const stop = (
     durationMs: RUN_MS,
     usage: null,
     reply: null,
-    attempt: claim.attempt!,
+    attempt: claim.attempt,
     limit: { kind: 'rate_limit', resetsAt: null, ...limit },
   })
 }
@@ -68,6 +68,7 @@ const pass = ({ context, advance }: CheckFixture, claim: WorkerClaim): void => {
     durationMs: RUN_MS,
     usage: null,
     reply: null,
+    attempt: claim.attempt,
   })
 }
 

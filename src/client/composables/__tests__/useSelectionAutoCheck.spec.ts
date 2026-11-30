@@ -173,7 +173,7 @@ describe('selection Auto-check', () => {
   it('counts the checked rows without an open check on the hint', async () => {
     await mountTriage(
       buildChecksResponse({
-        running: buildCheck({ findingId: 2, state: 'running', position: null }),
+        running: [buildCheck({ findingId: 2, state: 'running', position: null })],
       }),
     )
     const hints = useHintActionsStore()
@@ -205,7 +205,7 @@ describe('selection Auto-check queue cap', () => {
   it('blocks a selection larger than the room left instead of queueing part of it', async () => {
     await mountTriage(
       buildChecksResponse({
-        running: buildCheck({ id: 999, findingId: 999, state: 'running', position: null }),
+        running: [buildCheck({ id: 999, findingId: 999, state: 'running', position: null })],
         queued: queuedChecks(MAX_OPEN_CHECKS - 3),
       }),
     )

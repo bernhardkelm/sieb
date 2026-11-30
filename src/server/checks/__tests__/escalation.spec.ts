@@ -13,6 +13,7 @@ import {
 import { readChecks, readDetail } from '#server/checks/readChecks.ts'
 import { cancelForUser, queueForUser } from '#server/checks/userCommands.ts'
 import { claimForWorker, recordHeartbeat } from '#server/checks/workerCommands.ts'
+import { touchRunningCheck } from '#server/db/checkHeartbeats.ts'
 import { getCheck, listOpenChecks } from '#server/db/checkRepository.ts'
 import { deleteOldChecks } from '#server/db/deleteOldChecks.ts'
 import { escalateCheck } from '#server/db/escalateCheck.ts'
@@ -166,7 +167,9 @@ describe('the proposal of an escalated check', () => {
     const second = propose(fixture, claim.checkId, { confidence: 'high' })
 
     expect(stateOf(fixture, proposalId)).toEqual(['open', null])
-    expect(recordHeartbeat(fixture.context, claim.checkId, 'reporting')).toBe('ok')
+    expect(
+      recordHeartbeat(fixture.context, claim.checkId, { phase: 'reporting', attempt: 1 }),
+    ).toBe('ok')
     finish(fixture, claim)
 
     expect(getProposal(fixture.db, proposalId)).toMatchObject({
@@ -217,8 +220,10 @@ describe('the proposal of an escalated check', () => {
     expect(listOpenChecks(fixture.db)).toEqual([])
   })
 
-  it('leaves the first one alone when the check is cancelled or times out', () => {
-    for (const end of ['cancel', 'timeout', 'requester']) {
+  it('leaves the first one alone when the check is cancelled or runs past its time', () => {
+    const ends = { cancel: 'cancelled', timeout: 'failed', requester: 'failed' }
+
+    for (const [end, state] of Object.entries(ends)) {
       const fixture = sonnetFixture()
       const { proposalId } = runUnsure(fixture)
       const claim = claimForWorker(fixture.context)!
@@ -229,12 +234,18 @@ describe('the proposal of an escalated check', () => {
         cancelForUser(fixture.context, 'bob', claim.checkId)
       } else if (end === 'timeout') {
         fixture.advance(HOUR_MS)
+        touchRunningCheck(
+          fixture.db,
+          claim.checkId,
+          { phase: 'investigating', attempt: claim.attempt },
+          fixture.context.clock(),
+        )
         readChecks(fixture.context)
       } else {
         failChecksOf(fixture.db, 'alice', 'gone', fixture.context.clock())
       }
 
-      expect(getCheck(fixture.db, claim.checkId)?.finishedAt).not.toBeNull()
+      expect(getCheck(fixture.db, claim.checkId)?.state).toBe(state)
       expect(stateOf(fixture, proposalId)).toEqual(['open', null])
     }
   })

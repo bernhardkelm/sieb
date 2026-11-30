@@ -58,7 +58,7 @@ describe('useCheckUsageStore', () => {
     useCheckUsageStore().show()
     await poll({ recent: [ENDED] })
     await poll({ recent: [ENDED], queued: [buildCheck({ id: 8 })] })
-    await poll({ recent: [ENDED], running: buildCheck({ id: 8, state: 'running' }) })
+    await poll({ recent: [ENDED], running: [buildCheck({ id: 8, state: 'running' })] })
     expect(fetchCheckUsage).toHaveBeenCalledTimes(1)
   })
 
@@ -73,6 +73,23 @@ describe('useCheckUsageStore', () => {
     expect(fetchCheckUsage).toHaveBeenCalledTimes(4)
     await poll({ recent: [ENDED] })
     expect(fetchCheckUsage).toHaveBeenCalledTimes(5)
+  })
+
+  it('refetches when a limit returns another check without a pause of its own', async () => {
+    const pauseOnly = { recent: [ENDED], pause: PAUSE }
+    const [first, second] = [buildCheck({ id: 8, limitReturns: 1 }), buildCheck({ id: 9 })]
+
+    useCheckUsageStore().show()
+    await poll({ ...pauseOnly, running: [{ ...second, state: 'running' }], queued: [first] })
+    expect(fetchCheckUsage).toHaveBeenCalledTimes(1)
+    await poll({ ...pauseOnly, queued: [first, { ...second, limitReturns: 1 }] })
+    expect(fetchCheckUsage).toHaveBeenCalledTimes(2)
+    await poll({
+      ...pauseOnly,
+      running: [{ ...first, state: 'running' }],
+      queued: [{ ...second, limitReturns: 1, workerReturns: 1 }],
+    })
+    expect(fetchCheckUsage).toHaveBeenCalledTimes(2)
   })
 
   it('refetches an old overview, since its windows roll on', async () => {

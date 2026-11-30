@@ -74,6 +74,35 @@ describe('paused Checks page', () => {
     expect(wrapper.text()).toContain('wait until the pause ends')
   })
 
+  it('keeps listing the running checks and says that they finish', async () => {
+    const running = [7, 8].map((id) =>
+      buildCheck({ id, findingId: id, state: 'running', phase: 'investigating', position: null }),
+    )
+
+    vi.mocked(fetchChecks).mockResolvedValue(
+      buildChecksResponse({ concurrency: 2, pause: PAUSE, running, queued: [RETURNED] }),
+    )
+    wrapper = (await mountChecks()).wrapper
+
+    expect(wrapper.get('.check-pause').text()).toContain('The 2 running checks finish.')
+    expect(wrapper.findAll('[aria-labelledby="checks-running"] li')).toHaveLength(2)
+    expect(wrapper.text()).not.toContain('Nothing running')
+  })
+
+  it('names returns after a limit and after a lost worker in one queue row', async () => {
+    vi.mocked(fetchChecks).mockResolvedValue(
+      buildChecksResponse({ queued: [{ ...RETURNED, workerReturns: 1 }] }),
+    )
+    wrapper = (await mountChecks()).wrapper
+
+    const row = wrapper.get('[data-check-id="4"]').text()
+
+    expect(row).toContain('returned 3×')
+    expect(row).toContain(
+      'returned to the queue, usage limit, 2 times; returned to the queue, worker stopped or lost, once',
+    )
+  })
+
   it('resumes on the button and the notice goes with the next answer', async () => {
     wrapper = (await mountChecks()).wrapper
     vi.mocked(fetchChecks).mockResolvedValue(buildChecksResponse({ queued: [RETURNED] }))

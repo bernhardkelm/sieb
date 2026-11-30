@@ -9,6 +9,7 @@ On this page
 
 - [Threat model](#threat-model)
 - [How a check runs](#how-a-check-runs)
+- [Attempts and returns](#attempts-and-returns)
 - [Two containers](#two-containers)
 - [Secrets](#secrets)
 - [Registry and git credentials](#registry-and-git-credentials)
@@ -43,9 +44,11 @@ source. The steps below describe the two-container layout; the differences of th
 single-container layout follow.
 
 1. The checker polls `POST /worker/claim` on sieb's worker listener. sieb hands out the first
-   check of the [queue](#claude-limits), and only while no check runs. The claim carries up to three images with their
-   scanned digests, the prompt, the MCP URL, the timeout, the turn limit, a
-   [check token](mcp.md#auto-check-tokens) and the [settings](#settings-of-a-check) in force.
+   check of the [queue](#claude-limits), and only while fewer than `SIEB_CHECK_CONCURRENCY` checks run.
+   It counts and starts them in one write transaction, so workers that claim at once never exceed it. The claim carries
+   up to three images with their scanned digests, the prompt, the MCP URL, the timeout, the turn limit, a
+   [check token](mcp.md#auto-check-tokens), the [settings](#settings-of-a-check) in force and the number of
+   the [attempt](#attempts-and-returns).
 2. The checker creates its private directory `<workdir>/check-<id>/` and posts the check id and
    the time left to the fetcher's `/prepare` endpoint.
 3. The fetcher asks sieb for the registry logins and the image list of the check
@@ -79,19 +82,26 @@ Rules that hold during a run:
   not fit, or whose pull fails, is removed and named in the prompt as not pulled. A failing
   primary image fails the check.
 - The checker sends a heartbeat with the phase (`preparing`, `investigating`, `reporting`) every
-  30 seconds. When sieb answers 409 because the check was cancelled or timed out, the checker
-  kills Claude's process group or closes the fetcher request, which stops the fetcher's tools.
-- sieb fails a running check without a heartbeat for 2 minutes, or one that runs longer than
-  `SIEB_CHECK_TIMEOUT_SECONDS` plus one minute. It evaluates this on every claim, heartbeat and
-  read of the checks, and every 30 seconds.
-- The result is sent up to three times. A 4xx answer other than 408 and 429 is final. The check
-  directory is deleted whether or not the result arrived.
+  30 seconds and on every change of the phase, until the result is sent. When sieb answers 409, because
+  the check was cancelled, timed out or went back to the queue, or 404, the checker kills Claude's process
+  group or closes the fetcher request, which stops the fetcher's tools.
+- A check without a heartbeat for 2 minutes goes back to the queue, one that runs longer than
+  `SIEB_CHECK_TIMEOUT_SECONDS` plus one minute fails. Both at once count as the first. sieb evaluates this
+  on every worker and fetcher request, on a cancel, on reads of the queue, of one check and of
+  the usage, and every 30 seconds.
+- The result is repeated until sieb answers, for 2 minutes, but not past 45 seconds after the stop signal.
+  Waits between the tries grow from 2 to 5 seconds, a try takes at most 15 seconds and never longer than
+  the time left. A 4xx answer other than 408 and 429 is final, and a refused heartbeat ends the tries. The
+  check directory is deleted whether or not the result arrived.
 - During a [pause](#claude-limits) the checker polls at least once a minute. A limit it could not
   report to sieb makes it wait itself, from one minute up to five.
-- Failed claims back off from the poll interval up to five minutes. On SIGTERM the checker stops
-  Claude, reports the running check as failed with "worker stopped" and exits.
-- Both containers delete leftovers of earlier checks at start. The fetcher also does so before
-  every preparation.
+- Failed claims back off from the poll interval up to five minutes.
+- On SIGTERM the checker kills Claude, [hands the check back](#attempts-and-returns) and exits. Claude's
+  own result counts when it was there before the kill. A check that a claim in flight still brought is
+  handed back without preparing it.
+- Both containers delete leftovers of earlier checks in their own work directory at start. The shared
+  volume stays at a start, because Claude may still read it when only the fetcher restarts. The fetcher
+  empties both before every preparation.
 
 In the single-container layout (no `SIEB_FETCHER_URL`) the checker does step 3 itself: it pulls
 anonymously into `<workdir>/check-<id>/workspace/`, never asks sieb for a login and checks out no
@@ -102,6 +112,56 @@ The routes are specified in [Worker listener](api.md#worker-listener), the varia
 [Checker container](configuration.md#checker-container) and
 [Fetcher container](configuration.md#fetcher-container).
 
+## Attempts and returns
+
+sieb counts the runs of a check in `attempt`, from 1. The claim names the number, and every heartbeat and
+the result have to repeat it. For an ended check or an earlier attempt sieb answers 409 and changes
+nothing. A worker sieb gave up on, for example after a network outage, therefore kills its run as soon as
+it reaches sieb again, also while another worker runs the next attempt. Its check token is deleted at that
+point, so Claude files nothing in between either. The fetcher routes take no attempt: a fetcher of an
+earlier attempt gets the access of the same check.
+
+A run that stops early for its worker takes its check back to the queue:
+
+| Case | How sieb learns of it |
+| --- | --- |
+| The checker got SIGTERM or SIGINT | It sends the result `released` |
+| The fetcher answered the preparation as stopping or busy, or could not be reached | It sends the result `released`, then waits for the fetcher before the next claim |
+| Nothing comes from the checker any more | No heartbeat for 2 minutes |
+
+A cancel wins over all of them, the check is over then. On a return sieb, in one transaction
+(`src/server/db/stopRun.ts`, shared with the [limits](#claude-limits)):
+
+1. Puts the check back to `queued` with its id, deletes its token, and clears its start, phase, tier and
+   settings. Its place follows from the [order of the queue](#order-of-the-queue).
+2. Counts it in `worker_returns`, apart from the returns after a limit, and keeps the token id, so it is not
+   handed out again.
+
+Two kinds of checks end instead. A run whose token had filed a proposal ends `done` with it, without
+usage and reply. For a lost one the run time lasts until the last heartbeat. A check that returned 3 times
+(`MAX_WORKER_RETURNS` in `src/core/checkLimits.ts`) ends `failed`, which bounds what an image gains that
+kills its worker. What follows a done check follows here too: an escalated one replaces the proposal it
+re-checked, and a handed back one whose settings the worker confirmed can be [escalated](#escalation).
+
+A returned run leaves nothing in the usage overview: its check has not ended, and nothing records what it
+used. `sieb_check_worker_returns_total` counts it.
+
+A restart of sieb returns nothing by itself. At its start sieb counts every running check within its total
+time as just seen, so the workers have 2 minutes to reach it again. A result sent in between is repeated
+as described above.
+
+The worst case of a stop is 53 seconds after the signal: 45 seconds for the result
+(`RESULT_AFTER_STOP_MS`), into which a claim in flight falls, and 8 for the clean-up
+(`CLEANUP_AFTER_STOP_MS`). It fits the grace period of 60 seconds the
+[manifest](../auto-check.md#3-deploy-the-worker) sets.
+
+### Order of the queue
+
+The queue is ordered by the returns of a check beyond those that leave it its place, then by id, for the
+claim and for the positions the API answers (`src/server/db/queueOrder.ts`). Two returns after a limit
+(`KEPT_PLACE_RETURNS`) and one by a worker (`KEPT_PLACE_WORKER_RETURNS`) keep the place, the ones beyond of
+both kinds are added up.
+
 ## Two containers
 
 Both containers run in one pod from the same image.
@@ -109,10 +169,10 @@ Both containers run in one pod from the same image.
 ```text
 pod sieb-checker
   fetcher  uid 1001, gid 1000   SIEB_FETCHER_SECRET, local secret,
-                                registry and git logins of the running check
+                                registry and git logins of the check it prepares
      ^  POST /ready, /prepare, /release on 127.0.0.1:3102, bearer local secret
   checker  uid 1000, gid 1000   Claude credential, SIEB_WORKER_SECRET, local secret,
-                                sieb token of the running check
+                                sieb token of its running check
   volumes  shared        fetcher read-write, checker read-only: images/ and source/
            fetcher-work  HOME, TMPDIR, DOCKER_CONFIG, untrimmed syft output
            checker-work  Claude's HOME and TMPDIR, MCP config, settings
@@ -132,9 +192,22 @@ What separates them:
   checker refuses `SIEB_FETCHER_SECRET`. The fetcher refuses `SIEB_WORKER_SECRET`,
   `ANTHROPIC_API_KEY`, `CLAUDE_CODE_OAUTH_TOKEN` and `ANTHROPIC_AUTH_TOKEN`.
 
+The fetcher prepares one check at a time. `/ready` answers 409 while a preparation or a release runs or the
+fetcher stops, `/prepare` answers 409 while another one or a release runs, and 422 with `stopped: true` when
+the fetcher stops. A release goes on after its caller gave up, at most 60 seconds after it asked, and wipes
+by check id: until it is over no preparation starts, or it would delete the next one of the same check. The
+checker waits for `/ready` before its first claim and after a lost fetcher, so a checker that restarts
+claims nothing while the fetcher still ends the preparation of the process before it. A fetcher that
+restarts while Claude runs costs nothing.
+
+On SIGTERM the fetcher takes no new connection, aborts its preparation, answers what is pending and closes
+each connection with its answer, so a checker that keeps asking for `/ready` does not hold it up. A release
+under way may end. After 10 seconds (`FETCHER_STOP_MS` in `src/checker/fetcher/fetcherServer.ts`) it cuts
+off what is left and exits.
+
 What the fetcher does in `/prepare`:
 
-1. It asks sieb for the access of the check. sieb answers only for the running check, with the
+1. It asks sieb for the access of the check. sieb answers only for a running check, with the
    images of the claim and at most one registry login, for the registry host of the check's image
    and no other host.
 2. It writes the login into a `DOCKER_CONFIG` directory (mode 700, file 600) in its private
@@ -144,10 +217,14 @@ What the fetcher does in `/prepare`:
 4. It reads the `org.opencontainers.image.source` and `org.opencontainers.image.revision` labels
    of the primary image and asks sieb for the source (`POST /worker/checks/<id>/source`). sieb
    answers with one to three repository URLs and a login, with the URLs alone for an anonymous
-   clone, or with a reason to skip.
+   clone, or with a reason to skip. Without an answer the check goes on without source.
 5. For each URL in turn it runs `git init`, a depth-1 `git fetch` over https and
    `git checkout`. It deletes `.git` and the ignore files, contains symlinks like those of an
    image and enforces the size cap. All attempts together get at most five minutes.
+
+Both requests to sieb are repeated after a network error, a timeout (15 seconds), a 408, 429 or 5xx answer,
+for at most one minute and never past the time of the check, so a short restart of sieb does not fail
+the preparation.
 
 sieb chooses the repository in this order: the image's own source label, an explicit repository
 mapping of a credential, the default mapping of the provider. A label counts only for a
@@ -229,9 +306,12 @@ In the fetcher:
 The shared workspace receives only image files, inventories and the source tree without `.git`.
 The test suite scans the workspace and every spawned command line for the logins.
 
-With the local secret, a compromised checker can ask the fetcher to prepare the running check
-again. It cannot widen the access: sieb answers the fetcher routes only for the running check,
-and the fetcher pulls only the images sieb lists.
+With the local secret, a compromised checker can ask its fetcher to prepare any check that runs, also
+one of another worker, and read its images and source. It cannot go beyond the running checks, at most 8
+at once: sieb answers the fetcher routes only for those, and the fetcher pulls only the images sieb lists.
+The worker secret is shared by all workers as well. With it a compromised checker can claim queued checks
+with their tokens, as far as `SIEB_CHECK_CONCURRENCY` leaves room, and send heartbeats and results for the
+checks of other workers. No login reaches it on any of these ways.
 
 ## Image extraction
 
@@ -339,23 +419,43 @@ On a `limited` result sieb, in one transaction:
 1. Puts the check back to `queued` with its id, deletes its token, and clears its start, phase, tier
    and settings. A run whose token had filed a proposal ends `done` with it instead, a second run would
    file another. A check whose returns are used up ends `failed` instead.
-2. Records the limit: time, check, limit, reset time, end of the pause, the tier, and what the stopped
-   run used. The token id stays with the record, so it is not handed out again.
+2. Records the limit: time, check, limit, reset time, end of the pause, the tier, what the stopped
+   run used, and whether it is an echo. The token id stays with the record, so it is not handed out
+   again.
 
 Claims answer nothing until the recorded end: the reset time plus two minutes but at least 10 minutes
 from the report (`MIN_PAUSE_MS`), else 30, 60 and then 120 minutes for limits without a reset time in a
-row. A check that ends done starts over at 30. A result for a check that no longer runs, for example a
-cancelled one, changes nothing, and neither does a result that names another `attempt` than the running
-one.
+row. A check that got through since the last of them starts over at 30 (`src/server/db/limitStreak.ts`):
 
-The limits of a check are constants in `src/core/usageLimit.ts`:
+- It started after that limit and ended done.
+- It was under way then and ended done more than a minute later (`THROUGH_AFTER_HIT_MS`), since a hard limit
+  lets no run go on for that long. The end is its start plus its run time, so a result reported late does
+  not count. Neither does a run that a limit stopped and that is done because it had filed its proposal.
+
+Runs that go on finish during the pause.
+
+Runs that go on at once meet the same limit one after the other. A limit is an echo of an earlier one,
+itself no echo, when all of this holds (`src/server/db/limitEchoes.ts`). The kind of the limits plays no
+part, and every earlier limit is compared, not only the newest:
+
+- The run had started by the time of the earlier limit.
+- The pause of the earlier limit would still go on, also when somebody resumed it.
+- No check that started after the earlier limit ended done.
+- The run names no plausible reset time, or one whose own pause would end at most two minutes
+  (`ECHO_SLACK_MS`) after the one of the earlier limit.
+
+An echo pauses nothing and does not step the estimated pauses. The counter in `/metrics`, the hits of the
+usage overview and its days leave it out. It is a return of its check, counts as a stopped run with what
+the run used, and shows that the limit is shared.
+
+The bounds of the returns after a limit are constants in `src/core/usageLimit.ts`:
 
 | Constant | Value | Rule |
 | --- | --- | --- |
-| `KEPT_PLACE_RETURNS` | 2 | Returns that leave a check its place. The queue is ordered by the returns beyond them, then by id, for the claim and for the positions the API answers (`src/server/db/queueOrder.ts`) |
+| `KEPT_PLACE_RETURNS` | 2 | Returns after a limit that leave a check its place, see [Order of the queue](#order-of-the-queue) |
 | `MAX_LIMIT_RETURNS` | 10 | Returns after which the next limit fails the check |
-| `MAX_SHARED_LIMIT_RETURNS` | 50 | The same while the limit is shared: it stopped another check since the last one that ended done. Then it is a limit of the plan rather than the doing of one check |
-| `MAX_READ_LIMIT_HITS` | 5000 | Newest recorded limits the usage endpoint reads. The shortest pause allows 4320 in 30 days, more only when somebody keeps resuming. The counter in `/metrics` counts all |
+| `MAX_SHARED_LIMIT_RETURNS` | 50 | The same while the limit is shared: it stopped another check since the start of the last one that ended done. Then it is a limit of the plan rather than the doing of one check |
+| `MAX_READ_LIMIT_HITS` | 40000 | Newest recorded limits, and newest runs a limit stopped, the usage endpoint reads. The shortest pause allows 4320 pauses in 30 days, each stops at most the 8 runs that may go on at once (34560), more only when somebody keeps resuming. The counter in `/metrics` counts all |
 
 What an image gains that drives Claude into limits is bounded: it delays the queue by the pauses of the
 returns of its own checks, and **Resume now** ends each of them.

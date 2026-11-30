@@ -1,5 +1,7 @@
 import { request } from 'node:http'
 
+import { CheckFailure } from '#checker/CheckFailure.ts'
+
 const MAX_ANSWER_BYTES = 1024 * 1024
 
 /** Answer of the fetcher's local endpoint */
@@ -35,7 +37,7 @@ const parseBody = (data: Buffer): unknown => {
  * timeout, so a long image preparation is limited by the signal alone.
  * @param {LocalRequest} options - Base URL, path, secret, body and abort signal
  * @returns {Promise<LocalAnswer>} - Status and parsed body
- * @throws {Error} - When the connection fails, the signal fires or the answer is too large
+ * @throws {Error} - When the connection fails or the signal fires, CheckFailure for an answer that is too large
  */
 export const postLocal = (options: LocalRequest): Promise<LocalAnswer> =>
   new Promise((resolve, reject) => {
@@ -58,7 +60,7 @@ export const postLocal = (options: LocalRequest): Promise<LocalAnswer> =>
         res.on('data', (chunk: Buffer) => {
           size += chunk.length
           if (size > MAX_ANSWER_BYTES) {
-            req.destroy(new Error('the fetcher answer is too large'))
+            req.destroy(new CheckFailure('the fetcher answer is too large'))
 
             return
           }

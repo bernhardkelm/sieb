@@ -85,7 +85,7 @@ describe('migration 13', () => {
   it('allows one open check per finding and one running check overall', () => {
     const db = new DatabaseSync(MEMORY_DB)
 
-    runMigrations(db)
+    runMigrations(db, MIGRATIONS.slice(0, MIGRATIONS.indexOf(MIGRATION_13) + 1))
     insertCheckRow(db, RUNNING)
 
     expect(() => insertCheckRow(db)).toThrow(/UNIQUE/)

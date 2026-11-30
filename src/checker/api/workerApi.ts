@@ -12,7 +12,7 @@ export interface ClaimPause {
 export interface WorkerApi {
   claim: () => Promise<WorkerClaim | ClaimPause | null>
   heartbeat: (checkId: number, body: WorkerHeartbeat) => Promise<'ok' | 'abort'>
-  result: (checkId: number, body: WorkerResult) => Promise<void>
+  result: (checkId: number, body: WorkerResult, signal?: AbortSignal) => Promise<void>
 }
 
 /** Options of the worker API client */
@@ -59,9 +59,10 @@ export const createWorkerApi = (options: WorkerApiOptions): WorkerApi => {
    * Sends a JSON POST request to the worker API.
    * @param {string} path - Request path
    * @param {unknown} body - JSON body
+   * @param {AbortSignal} [signal] - Ends the request before its timeout
    * @returns {Promise<Response>} - Response
    */
-  const post = (path: string, body: unknown): Promise<Response> =>
+  const post = (path: string, body: unknown, signal?: AbortSignal): Promise<Response> =>
     fetch(`${options.baseUrl}${path}`, {
       method: 'POST',
       headers: {
@@ -69,7 +70,10 @@ export const createWorkerApi = (options: WorkerApiOptions): WorkerApi => {
         'content-type': 'application/json',
       },
       body: JSON.stringify(body),
-      signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+      signal: AbortSignal.any([
+        AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+        ...(signal === undefined ? [] : [signal]),
+      ]),
     })
 
   return {
@@ -102,9 +106,9 @@ export const createWorkerApi = (options: WorkerApiOptions): WorkerApi => {
 
       return 'ok'
     },
-    result: async (checkId, body) => {
+    result: async (checkId, body, signal) => {
       const path = `/worker/checks/${checkId}/result`
-      const response = await post(path, body)
+      const response = await post(path, body, signal)
 
       await response.body?.cancel()
       // 409: sieb already closed the check, nothing left to report

@@ -941,9 +941,9 @@ not fail the request.
 ## Checks
 
 With `SIEB_CHECKS_ENABLED=true` (needs `SIEB_MCP_ENABLED`, `SIEB_PUBLIC_URL`, `SIEB_WORKER_PORT` and
-`SIEB_WORKER_SECRET`), users queue findings for a headless Claude Code run. A separate worker polls
-sieb on its own listener, investigates one check at a time and files a normal proposal through `/mcp`
-with a short-lived token of the requester bound to the check. How the worker runs is described in
+`SIEB_WORKER_SECRET`), users queue findings for a headless Claude Code run. Separate workers poll
+sieb on its own listener. Each investigates one check at a time and files a normal proposal through `/mcp`
+with a short-lived token of the requester bound to the check. How a worker runs is described in
 [Auto-check](../auto-check.md).
 
 | Route | Purpose |
@@ -966,21 +966,26 @@ running check has a `phase` of `preparing`, `investigating` or `reporting`.
   pullable is checkable without a credential.
 - At most 500 checks are open at once, a guard against accidental floods. There is no daily limit.
   Findings beyond that are skipped as `queue_full`.
-- The worker claims checks in queue order, oldest first with the exception below. At most one check runs
-  at a time. After a Claude limit no
-  check starts until the pause ends, for any worker.
+- The workers claim checks in queue order, oldest first with the exceptions below. At most
+  `SIEB_CHECK_CONCURRENCY` checks run at once. After a Claude limit no check starts until the pause ends,
+  for any worker, and the running ones go on.
 - A check a Claude limit stopped goes back to `queued`. From its third return on it comes after the
   checks with fewer returns. After 10 returns the next limit fails it, after 50 while limits stop other
   checks too, see [Claude limits](../auto-check.md#claude-limits).
-- A running check fails with an error saying so when it has no heartbeat for 2 minutes, or runs longer
-  than `SIEB_CHECK_TIMEOUT_SECONDS` plus one minute. sieb evaluates this on every claim, heartbeat and
-  read of `/api/checks`, and every 30 seconds.
+- A check whose worker hands it back, or that has no heartbeat for 2 minutes, goes back to `queued`.
+  From its second such return on it comes after the checks with fewer returns, and after 3 the next one
+  fails it. Returns of both kinds beyond the ones that keep the place add up for the order. A run that had filed its proposal ends `done`, see
+  [Attempts and returns](auto-check-internals.md#attempts-and-returns).
+- A check with heartbeats fails with an error saying so when it runs longer than
+  `SIEB_CHECK_TIMEOUT_SECONDS` plus one minute.
+- sieb evaluates both times on every claim, heartbeat and result, on every fetcher request, on a cancel,
+  on reads of the queue, of one check and of the usage, and every 30 seconds.
 - A queued check fails without starting when, by the time it is claimed, its finding is gone or
   resolved, its image is neither public nor covered by a usable registry credential any more, or sieb
   knows neither a digest nor a tag of the scanned image. sieb never hands out a bare image reference,
   which would pull `latest`.
 - With `SIEB_AUTH=oidc`, when sieb refuses a login because the user lost the required group, it fails
-  that user's open checks and deletes the running check's token. sieb cannot see a removal at the
+  that user's open checks and deletes the tokens of the running ones. sieb cannot see a removal at the
   identity provider before that login, nor any removal in `header` mode. A check queued by such a user
   still runs until it ends or someone cancels it.
 - Every signed-in user may cancel any check. All users share one queue. The cancelling user is logged.
@@ -990,19 +995,20 @@ running check has a `phase` of `preparing`, `investigating` or `reporting`.
 ### Reading the queue
 
 `GET /api/checks` answers
-`{ enabled, workerOnline, pause, running, queued, recent, retentionDays }`.
+`{ enabled, workerOnline, pause, concurrency, running, queued, recent, retentionDays }`.
 
 | Field | Meaning |
 | --- | --- |
-| `workerOnline` | The worker reached sieb within the last 90 seconds (three heartbeat intervals, more than the longest idle poll of 60 seconds) |
+| `workerOnline` | A worker reached sieb within the last 90 seconds (three heartbeat intervals, more than the longest idle poll of 60 seconds) |
 | `pause` | `{ since, until, estimated, limit }` while claims wait for a Claude limit, else `null`. `estimated` is `true` when Claude named no reset time. `limit` is `session`, `weekly`, `opus`, `sonnet`, `fable`, `usage`, `rate_limit` or `overloaded` |
-| `running` | The running `CheckView`, else `null` |
+| `concurrency` | Checks that may run at once, `SIEB_CHECK_CONCURRENCY` |
+| `running` | The running `CheckView`s in claim order of the queue, empty without one. After a lowered `SIEB_CHECK_CONCURRENCY` they can be more than `concurrency` |
 | `queued` | The queue in claim order, `position` follows it |
 | `recent` | At most 50 ended checks, newest first |
 | `retentionDays` | Days an ended check is kept |
 
 A `CheckView` is
-`{ id, findingId, vulnId, imageRef, requestedBy, state, phase, position, createdAt, startedAt, finishedAt, durationMs, error, cancelReason, tier, escalates, escalatedTo, limitReturns, proposalId, proposalVerdict, proposalState }`.
+`{ id, findingId, vulnId, imageRef, requestedBy, state, phase, position, createdAt, startedAt, finishedAt, durationMs, error, cancelReason, tier, escalates, escalatedTo, limitReturns, workerReturns, proposalId, proposalVerdict, proposalState }`.
 
 | Field | Meaning |
 | --- | --- |
@@ -1014,6 +1020,7 @@ A `CheckView` is
 | `escalates` | `{ checkId, stored, proposalId }` of an [escalated](../auto-check.md#escalation) check: the check it repeats, whether that one still exists, and the proposal it re-checks. Else `null` |
 | `escalatedTo` | The escalated check that followed, else `null` |
 | `limitReturns` | Times a Claude limit put the check back into the queue |
+| `workerReturns` | Times a stopped or lost worker put the check back into the queue |
 | `proposalId` | The proposal filed with the check's token, else `null` |
 | `proposalVerdict`, `proposalState` | Verdict and current state of that proposal, else `null` |
 
@@ -1042,7 +1049,8 @@ plan limits with a subscription), or `null`.
 
 `GET /api/checks/usage` answers the usage of the checks of all users. `?timeZone=` takes the IANA time
 zone of the calendar days, `UTC` without it. An unknown one answers 400 with the code `invalid` on
-`timeZone`. It reads at most the 5000 newest recorded limits. The client fetches it when the Checks page shows, when a check ends, a limit is recorded
+`timeZone`. It reads at most the 40000 newest recorded limits and as many runs they stopped. Runs of a stopped or
+lost worker whose check went back into the queue are not in it. The client fetches it when the Checks page shows, when a check ends, a limit is recorded
 or the pause changes, and after 10 minutes, not with every poll of `GET /api/checks`.
 
 | Field | Meaning |
@@ -1050,7 +1058,7 @@ or the pause changes, and after 10 minutes, not with every poll of `GET /api/che
 | `at` | When the windows end |
 | `timeZone` | Time zone of `days` |
 | `windows` | `{ last5Hours, last7Days, last30Days }`, rolling windows of totals |
-| `days` | The last 30 calendar days, today last: totals with `day` (`YYYY-MM-DD`) and `limitHits`, the recorded limits of every kind. A day is 23 or 25 hours long where the clock changes |
+| `days` | The last 30 calendar days, today last: totals with `day` (`YYYY-MM-DD`) and `limitHits`, the recorded limits of every kind, one that stopped several runs once. A day is 23 or 25 hours long where the clock changes |
 | `splits` | Per window `{ model, effort, tier }`: groups of totals with `key`, `outcomes` and `escalated`, most checks first, tiers in their order |
 | `limits` | The limit signal |
 
@@ -1059,11 +1067,11 @@ Totals are
 
 | Field | Meaning |
 | --- | --- |
-| `checks` | Done, failed and cancelled checks, by their end |
+| `checks` | Done and failed checks, by their end. A cancelled check adds its usage and run time and is no check |
 | `stoppedRuns` | Runs a Claude limit stopped whose check went back into the queue, by the time of the limit. They add usage and run time and are no checks. A limit that left its check ended, done with its proposal or failed, adds nothing |
-| `withUsage` | Checks and stopped runs whose worker reported usage. The token sums and `costUsd` cover only those |
+| `withUsage` | Checks, cancelled ones included, and stopped runs whose worker reported usage. The token sums and `costUsd` cover only those |
 | `costUsd` | Sum of the estimates, `null` when nothing reported one |
-| `runtimeMs` | Run time of the checks and the stopped runs |
+| `runtimeMs` | Run time of the checks, cancelled ones included, and the stopped runs |
 | `averageDurationMs` | Over the done and failed checks that ran, `null` without one |
 
 A group's `key` is the model with the most output tokens, the effort or the tier. `default` is an effort
@@ -1071,19 +1079,19 @@ the worker reported as not set, the tier `escalation` holds the escalated checks
 recorded. A stopped run counts under what it ran with. `escalated` counts the checks an escalated check
 followed.
 `outcomes` counts the checks as `proposal`, `unsure` (an inconclusive proposal or one of low
-confidence), `noProposal`, `failed` and `cancelled`, and adds up to `checks`.
+confidence), `noProposal` and `failed`, and adds up to `checks`.
 
 `limits` is:
 
 | Field | Meaning |
 | --- | --- |
 | `last` | `{ limit, hitAt, resetsAt, pausedUntil, resumedAt, resumedBy }` of the hit whose pause is in force, else the newest of the last 30 days, else `null`. `resetsAt` is `null` when Claude named no reset time, the last two are set when a user resumed early |
-| `counts` | `{ limit, hits }` of the limits reached in the last 7 days |
+| `counts` | `{ limit, hits }` of the limits reached in the last 7 days, one that stopped several runs once |
 | `capacity` | `{ checksPerWindow, windows }`: the median of the last five measured 5-hour windows and how many it rests on, `null` without one. See [How long the queue takes](../auto-check.md#how-long-the-queue-takes) |
 | `reset` | `{ at, checksSince }`: the reset time of the newest hit of the 5-hour limit and the done and failed checks since, `null` when that hit named none |
 
 While `SIEB_CHECKS_ENABLED` is off, `GET /api/checks` answers
-`{ "enabled": false, "workerOnline": false, "pause": null, "running": null, "queued": [], "recent": [], "retentionDays": null }`
+`{ "enabled": false, "workerOnline": false, "pause": null, "concurrency": 1, "running": [], "queued": [], "recent": [], "retentionDays": null }`
 and every other route 404 `{ "error": "checks_disabled" }`.
 
 ### Queue checks
@@ -1451,7 +1459,7 @@ port does not serve them. A worker and a fetcher reach it by service name.
 
 - There is no `Host` check on this listener. The secrets are the defence.
 - Bodies are JSON of at most 128 KiB (413 otherwise) and are validated against the types in
-  `src/core/check.ts` (400 `validation` otherwise).
+  `src/core/workerProtocol.ts` (400 `validation` otherwise).
 - The worker routes need `Authorization: Bearer <SIEB_WORKER_SECRET>`, compared in constant time, else
   401 `{ "error": "unauthorized" }` with `WWW-Authenticate: Bearer`. Every authenticated worker request
   counts as a sign of life for `workerOnline`.
@@ -1466,8 +1474,8 @@ port does not serve them. A worker and a fetcher reach it by service name.
 | `POST /worker/checks/:id/heartbeat` | Keeps a running check alive |
 | `POST /worker/checks/:id/result` | Ends a check, or returns it to the queue |
 
-`POST /worker/claim` answers 200 `WorkerClaim`, or 204 without a body while a check runs or the queue is
-empty. During a pause after a Claude limit the 204 carries `Retry-After` with the seconds left. A worker
+`POST /worker/claim` answers 200 `WorkerClaim`, or 204 without a body while `SIEB_CHECK_CONCURRENCY`
+checks run or the queue is empty. During a pause after a Claude limit the 204 carries `Retry-After` with the seconds left. A worker
 that ignores the header polls on and gets nothing.
 
 | Field | Meaning |
@@ -1479,7 +1487,7 @@ that ignores the header polls on and gets nothing.
 | `mcpUrl` | `/mcp` on `SIEB_PUBLIC_URL` |
 | `token` | Check-bound token, see below |
 | `timeoutSeconds`, `maxTurns` | Limits of the run |
-| `attempt` | `limitReturns` of the check, the result repeats it |
+| `attempt` | Number of this run of the check, from 1. Every heartbeat and the result repeat it |
 | `settings` | `{ model, effort, webHosts }` in force when the check started. `null`, or a claim without `settings`, leaves the value to the worker's environment, an empty `webHosts` allows no host. The worker refuses a claim whose settings have an invalid value or other keys than these three |
 
 `images` holds one entry per distinct digest of the open instances, most recently seen first. `tag` is
@@ -1499,18 +1507,22 @@ outside the 20 live token cap and the user-facing lifetimes, and expires 10 minu
 - It is hidden from the requester's [tokens](#tokens-and-claude-connection) and Claude connection.
   The claim answer is the only place its secret appears.
 - When the check ends, by result, cancel or timeout, sieb links the newest proposal filed with the
-  token as `proposalId`, then deletes the token. The proposal keeps its attribution.
-- Each claim, end and timeout writes one log line, each minted and deleted token the usual token log
+  token as `proposalId`, then deletes the token. The proposal keeps its attribution. When the check goes
+  back to the queue, sieb deletes the token as well, and no later token gets its id.
+- Each claim, end and return to the queue writes one log line, each minted and deleted token the usual token log
   line, none with the secret.
 
-`POST /worker/checks/:id/heartbeat` takes `{ "phase" }` and answers 204. Once the check was cancelled
-or timed out it answers 409 `{ "error": "check_not_running" }`, which tells the worker to stop.
+`POST /worker/checks/:id/heartbeat` takes `{ "phase", "attempt" }`, both required, and answers 204. Once the
+check was cancelled, timed out or went back to the queue it answers 409
+`{ "error": "check_not_running" }`, also while a later attempt runs. That tells the worker to stop. An
+unknown check answers 404.
 
 `POST /worker/checks/:id/result` takes:
 
 ```json
 {
   "status": "done",
+  "attempt": 1,
   "error": null,
   "durationMs": 412000,
   "usage": null,
@@ -1526,14 +1538,14 @@ or timed out it answers 409 `{ "error": "check_not_running" }`, which tells the 
 }
 ```
 
-It answers 204, 409 for a check that is no longer running or runs another `attempt`, 404 for an unknown
-one.
+It answers 204, 409 `{ "error": "check_not_running" }` for a check that is no longer running or runs
+another `attempt`, 404 for an unknown one.
 
 | Field | Rule |
 | --- | --- |
-| `status` | `done`, `failed`, or `limited` when a Claude limit stopped the run: the check goes back to the queue and claims pause, see [Claude limits](auto-check-internals.md#claude-limits). With a proposal already filed the check ends `done`, with its returns used up `failed` |
+| `status` | `done`, `failed`, `released` when the worker or its fetcher stopped, or `limited` when a Claude limit stopped the run: the check goes back to the queue and claims pause unless it repeats the limit of an earlier run, see [Claude limits](auto-check-internals.md#claude-limits). A `released` check goes back to the queue and pauses nothing, see [Attempts and returns](auto-check-internals.md#attempts-and-returns). With a proposal already filed both end `done`, with their returns used up `failed` |
 | `limit` | With `limited` only, `{ kind, resetsAt }`. An unknown kind counts as `usage`, a `resetsAt` that is no ISO time, has passed or is more than 8 days ahead as `null`. The pause lasts at least 10 minutes |
-| `attempt` | Optional, the `attempt` of the claim |
+| `attempt` | Required, the `attempt` of the claim |
 | `durationMs` | A non-negative integer, cut to the longest timeout plus 10 minutes |
 | `usage` | Optional, counts and cost are cut to the `MAX_RUN_` maximums in `src/core/checkLimits.ts` |
 | `error` | Cut to 500 code points |
@@ -1562,7 +1574,8 @@ The fetcher pulls a check's images and clones its source into the volume it shar
 only it ever holds a credential, and only per check. Without `SIEB_FETCHER_SECRET` both routes answer
 404 `{ "error": "not_found" }` whatever is sent, and private images stay ineligible. Answers carry
 `Cache-Control: no-store`. An unknown check answers 404, a check that is not running 409
-`{ "error": "check_not_running" }`. The types are in `src/core/privateAccess.ts`.
+`{ "error": "check_not_running" }`. Both routes answer for every running check and take no attempt. The
+types are in `src/core/privateAccess.ts`.
 
 `POST /worker/checks/:id/access` takes `{}` and answers `FetchAccess`:
 

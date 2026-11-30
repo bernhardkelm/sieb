@@ -95,7 +95,7 @@ afterEach(() => {
 describe('ChecksView', () => {
   it('shows the running check, the queue in order and the history below', async () => {
     const view = await mountView(
-      buildChecksResponse({ running: RUNNING, queued: QUEUED, recent: [DONE, FAILED] }),
+      buildChecksResponse({ running: [RUNNING], queued: QUEUED, recent: [DONE, FAILED] }),
     )
 
     expect(view.get('#checks-running').text()).toContain('Worker online')
@@ -121,14 +121,22 @@ describe('ChecksView', () => {
   })
 
   it('cancels a queued check at once and a running one only after the confirmation', async () => {
-    const view = await mountView(buildChecksResponse({ running: RUNNING, queued: QUEUED }))
+    const view = await mountView(buildChecksResponse({ running: [RUNNING], queued: QUEUED }))
 
-    await view.get('[aria-label="Cancel the queued check of CVE-2099-10009"]').trigger('click')
+    await view
+      .get(
+        '[aria-label="Cancel the queued check of CVE-2099-10009 in index.docker.io/library/nginx"]',
+      )
+      .trigger('click')
     await flushPromises()
     expect(cancelCheck).toHaveBeenCalledWith(4)
     expect(notifySuccess).toHaveBeenCalledWith('Check cancelled', 'CVE-2099-10009')
 
-    await view.get('[aria-label="Cancel the running check of CVE-2099-10008"]').trigger('click')
+    await view
+      .get(
+        '[aria-label="Cancel the running check of CVE-2099-10008 in index.docker.io/library/nginx"]',
+      )
+      .trigger('click')
     await flushPromises()
     expect(cancelCheck).toHaveBeenCalledTimes(1)
 

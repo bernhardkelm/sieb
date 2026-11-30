@@ -126,7 +126,7 @@ export const fetchCheck = async (
     await mkdir(layout.home, { recursive: true, mode: 0o700 })
     await mkdir(layout.tmp, { recursive: true, mode: 0o700 })
 
-    const access = await deps.api.access(request.checkId)
+    const access = await deps.api.access(request.checkId, context)
 
     access.registries.forEach(({ username, secret }) => secrets.add(username, secret))
 

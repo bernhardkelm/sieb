@@ -25,8 +25,9 @@ const log = (line: string): void => {
 }
 
 /**
- * Reads the configuration, wipes leftovers of an earlier run and serves the local endpoint on
- * the loopback address until SIGTERM or SIGINT, which also abort a running preparation.
+ * Reads the configuration, wipes leftovers in the private work directory and serves the local
+ * endpoint on the loopback address until SIGTERM or SIGINT, which also abort a running preparation
+ * and end the process within FETCHER_STOP_MS.
  * @returns {Promise<void>}
  */
 const main = async (): Promise<void> => {
@@ -39,7 +40,7 @@ const main = async (): Promise<void> => {
   process.umask(SHARED_UMASK)
   await mkdir(config.workdir, { recursive: true })
   await mkdir(config.sharedDir, { recursive: true })
-  await wipeStaleChecks(config.sharedDir, log)
+  // the shared volume stays, Claude may still read it when only this container restarts
   await wipeStaleChecks(config.workdir, log)
 
   const fetcher = createFetcherServer({
@@ -60,7 +61,11 @@ const main = async (): Promise<void> => {
   log('[sieb-fetcher] stopped')
 }
 
-main().catch((error: unknown) => {
-  console.error(`[sieb-fetcher] ${redactTokens(printable(errorMessage(error)))}`)
-  process.exitCode = 1
-})
+main().then(
+  // a wipe or a tool still running would hold up the exit past the grace period
+  () => process.exit(),
+  (error: unknown) => {
+    console.error(`[sieb-fetcher] ${redactTokens(printable(errorMessage(error)))}`)
+    process.exit(1)
+  },
+)

@@ -1,7 +1,7 @@
 import type { AccessScope } from '#core/accessScope.ts'
 import type { AccessProvider } from '#core/privateAccess.ts'
 import type { CheckContext } from '#server/checks/checkContext.ts'
-import { expireAndLog } from '#server/checks/readChecks.ts'
+import { expireAndLog } from '#server/checks/expireAndLog.ts'
 import { openCredential } from '#server/credentials/credentialSecrets.ts'
 import { loginOf, type CredentialLogin } from '#server/credentials/credentialLogin.ts'
 import { getCheck } from '#server/db/checkRepository.ts'
@@ -13,7 +13,7 @@ export type FetcherRefusal = 'not_found' | 'not_running' | 'not_claimed' | 'not_
 export type FetcherResult<T> = { ok: true; value: T } | { ok: false; error: FetcherRefusal }
 
 /**
- * Reads the running check a fetcher request is about, after failing timed out checks.
+ * Reads the running check a fetcher request is about, after expiring timed out checks.
  * @param {CheckContext} context - Check context
  * @param {number} id - Check id
  * @returns {StoredCheck | FetcherRefusal} - Running check, or why there is none

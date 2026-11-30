@@ -552,8 +552,8 @@ token:
 - The token dialog does not list it, and it cannot be revoked there. Cancel the check instead.
 - It does not count against the 20 live tokens of the user.
 - It does not count as the user's Claude connection.
-- It works only while its check is running. sieb deletes it when the check ends or a Claude limit returns
-  it to the queue. A call that was already on the way then files nothing.
+- It works only while its check is running. sieb deletes it when the check ends or goes back into the
+  queue. A call that was already on the way then files nothing.
 
 The token reaches only its check's finding, that finding's CVE and its image:
 

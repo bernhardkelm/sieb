@@ -45,7 +45,7 @@ export const buildUsageGroup = (overrides: Partial<UsageGroup> = {}): UsageGroup
   ...buildTotals(),
   key: 'claude-opus',
   escalated: 0,
-  outcomes: { proposal: 0, unsure: 0, noProposal: 0, failed: 0, cancelled: 0 },
+  outcomes: { proposal: 0, unsure: 0, noProposal: 0, failed: 0 },
   ...overrides,
 })
 

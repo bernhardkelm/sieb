@@ -30,8 +30,8 @@ const readyStatus = async (link: FetcherLink, signal: AbortSignal): Promise<numb
 }
 
 /**
- * Waits until the fetcher answers its ready call, so the first claim does not race its start.
- * A refused secret ends the wait with an error, since retrying cannot fix it.
+ * Waits until the fetcher answers its ready call, so a claim does not race its start or the end of
+ * a preparation of an earlier checker process. A refused secret ends the wait with an error, since retrying cannot fix it.
  * @param {FetcherLink} link - Loopback URL and local secret
  * @param {AbortSignal} signal - Stop signal of the worker
  * @param {(ms: number, signal: AbortSignal) => Promise<void>} sleep - Waits between attempts

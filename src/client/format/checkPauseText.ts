@@ -45,21 +45,26 @@ export const pauseText = (pause: CheckPause, now: Date): string =>
   `Paused: ${LIMIT_LABELS[pause.limit]}, ${resumeText(pause, now)}`
 
 /**
- * Explains which limit paused the checks and what happens to the queue.
- * @param {CheckPause} pause - Pause
- * @returns {string} - Sentences
+ * Says what happens to the checks that run when the pause begins.
+ * @param {number} running - Running checks
+ * @returns {string} - Sentence with a trailing space, empty without one
  */
-export const pauseDetail = (pause: CheckPause): string =>
-  `${LIMIT_DETAILS[pause.limit]} ` +
-  (pause.estimated ? 'Claude gave no reset time, sieb tries again at the estimated time. ' : '') +
-  'Queued checks start again on their own.'
+const runningText = (running: number): string => {
+  if (running === 0) {
+    return ''
+  }
+
+  return running === 1 ? 'The running check finishes. ' : `The ${running} running checks finish. `
+}
 
 /**
- * Describes how often a limit put a check back into the queue.
- * @param {number} returns - Times
- * @returns {string | null} - Text, null when it never happened
+ * Explains which limit paused the checks and what happens to the running ones and the queue.
+ * @param {CheckPause} pause - Pause
+ * @param {number} running - Running checks
+ * @returns {string} - Sentences
  */
-export const limitReturnsText = (returns: number): string | null =>
-  returns === 0
-    ? null
-    : `returned to the queue, usage limit, ${returns === 1 ? 'once' : `${returns} times`}`
+export const pauseDetail = (pause: CheckPause, running: number): string =>
+  `${LIMIT_DETAILS[pause.limit]} ` +
+  (pause.estimated ? 'Claude gave no reset time, sieb tries again at the estimated time. ' : '') +
+  runningText(running) +
+  'Queued checks start again on their own.'

@@ -1,6 +1,7 @@
 import type { ApiToken } from '#core/apiToken.ts'
 import type { StoredCheck } from '#server/db/checkRows.ts'
 import type { EndedCheck } from '#server/db/endCheck.ts'
+import type { StoppedRun } from '#server/db/stopRun.ts'
 import { logSafe } from '#server/logSafe.ts'
 import { tokenLogLine } from '#server/tokenLogLine.ts'
 
@@ -36,6 +37,14 @@ export const endLogLine = (check: StoredCheck, cause: string): string => {
 }
 
 /**
+ * Builds the log line of a deleted check token.
+ * @param {ApiToken | null} token - Deleted token, null when it was already gone
+ * @returns {string[]} - Log line, none without a token
+ */
+const deletedTokenLines = (token: ApiToken | null): string[] =>
+  token === null ? [] : [tokenLogLine('deleted', token)]
+
+/**
  * Builds the log lines of an ended check and its deleted token.
  * @param {EndedCheck} ended - Ended check and its token
  * @param {string} cause - What ended it
@@ -43,5 +52,24 @@ export const endLogLine = (check: StoredCheck, cause: string): string => {
  */
 export const endLogLines = (ended: EndedCheck, cause: string): string[] => [
   endLogLine(ended.check, cause),
-  ...(ended.token === null ? [] : [tokenLogLine('deleted', ended.token)]),
+  ...deletedTokenLines(ended.token),
+]
+
+/**
+ * Builds the log lines of a run that stopped early: its check back in the queue or ended, and its
+ * deleted token.
+ * @param {StoppedRun} run - Stored check and its token
+ * @param {string} cause - What stopped the run
+ * @param {number} returns - Returns to the queue for that cause so far, this one included
+ * @returns {string[]} - Log lines
+ */
+export const stopLogLines = (
+  { check, token }: StoppedRun,
+  cause: string,
+  returns: number,
+): string[] => [
+  check.state === 'queued'
+    ? `[sieb] check ${check.id} returned to the queue (${cause}, return ${returns}): ${targetText(check)}`
+    : endLogLine(check, cause),
+  ...deletedTokenLines(token),
 ]

@@ -214,6 +214,7 @@ describe('a compromised worker', () => {
         status: 'done',
         error: null,
         durationMs: 1,
+        attempt: claim.attempt,
         usage: null,
         reply: null,
         settings: reportOf(claim),
@@ -270,7 +271,14 @@ describe('a compromised worker', () => {
   it('gets one escalation per check, however often it repeats a result', async () => {
     const fixture = sonnetFixture()
     const { first, escalated } = runUnsure(fixture)
-    const body = { status: 'done', error: null, durationMs: 1, usage: null, reply: null }
+    const body = {
+      status: 'done',
+      error: null,
+      durationMs: 1,
+      usage: null,
+      reply: null,
+      attempt: 1,
+    }
 
     expect(await postResult(fixture, first, body)).toBe(409)
     expect(listOpenChecks(fixture.db).map((check) => check.id)).toEqual([escalated?.id])

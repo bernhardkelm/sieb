@@ -17,6 +17,7 @@ export interface CheckViewRow {
   elapsed_ms: number | null
   error: string | null
   limit_returns: number
+  worker_returns: number
   tier: string | null
   cancel_reason: string | null
   escalated_from: number | null
@@ -31,7 +32,7 @@ export interface CheckViewRow {
 // leaves out reply, usage and images, which only the detail shows
 export const SELECT_CHECK_VIEW = `SELECT c.id, c.finding_id, c.vuln_id, c.image_ref, c.requested_by, c.state,
     c.phase, c.created_at, c.started_at, c.finished_at, c.error, c.limit_returns,
-    c.proposal_id, c.tier, c.cancel_reason, c.escalated_from, c.escalated_proposal_id,
+    c.worker_returns, c.proposal_id, c.tier, c.cancel_reason, c.escalated_from, c.escalated_proposal_id,
     EXISTS (SELECT 1 FROM checks f WHERE f.id = c.escalated_from) AS first_stored,
     (SELECT e.id FROM checks e WHERE e.escalated_from = c.id) AS escalated_to,
     ${CHECK_DURATION_MS_SQL} AS elapsed_ms, p.verdict AS proposal_verdict, p.state AS proposal_state
@@ -69,6 +70,7 @@ export const toCheckView = (row: CheckViewRow, position: number | null): CheckVi
         },
   escalatedTo: row.escalated_to,
   limitReturns: row.limit_returns,
+  workerReturns: row.worker_returns,
   proposalId: row.proposal_id,
   proposalVerdict: row.proposal_verdict as ProposalVerdict | null,
   proposalState: row.proposal_state as ProposalState | null,

@@ -1,5 +1,6 @@
 import type { ValidationIssue } from '#core/errorApiTypes.ts'
 import { CHECK_PHASES, type CheckPhase } from '#core/check.ts'
+import { readAttempt } from '#core/checkAttemptValidation.ts'
 import type { CheckCreateRequest } from '#core/checkQueueing.ts'
 import type { WorkerHeartbeat, WorkerResult } from '#core/workerProtocol.ts'
 import {
@@ -20,6 +21,7 @@ const RESULT_STATUSES = [
   'done',
   'failed',
   'limited',
+  'released',
 ] as const satisfies readonly WorkerResult['status'][]
 
 /**
@@ -61,15 +63,21 @@ export const validateCheckCreate = (
 /**
  * Validates the body of a worker heartbeat.
  * @param {Record<string, unknown>} raw - Parsed request body
- * @returns {Validation<WorkerHeartbeat>} - Phase, or the errors
+ * @returns {Validation<WorkerHeartbeat>} - Phase and attempt, or the errors
  */
-export const validateHeartbeat = (raw: Record<string, unknown>): Validation<WorkerHeartbeat> =>
-  (CHECK_PHASES as readonly unknown[]).includes(raw.phase)
-    ? { ok: true, value: { phase: raw.phase as CheckPhase } }
-    : {
-        ok: false,
-        errors: [{ field: 'phase', code: raw.phase === undefined ? 'required' : 'invalid' }],
-      }
+export const validateHeartbeat = (raw: Record<string, unknown>): Validation<WorkerHeartbeat> => {
+  const errors: ValidationIssue[] = []
+
+  if (!(CHECK_PHASES as readonly unknown[]).includes(raw.phase)) {
+    errors.push({ field: 'phase', code: raw.phase === undefined ? 'required' : 'invalid' })
+  }
+
+  const attempt = readAttempt(raw.attempt, errors)
+
+  return errors.length > 0
+    ? { ok: false, errors }
+    : { ok: true, value: { phase: raw.phase as CheckPhase, attempt } }
+}
 
 /**
  * Reads an optional text of a worker result: null, or a string cut to max characters, blank
@@ -114,6 +122,7 @@ export const validateWorkerResult = (raw: Record<string, unknown>): Validation<W
   const pulled = readPulledDigests(raw, errors)
   const source = readCheckedSource(raw.source, errors)
   const settings = readRunSettings(raw.settings, errors)
+  const attempt = readAttempt(raw.attempt, errors)
   const durationMs = raw.durationMs
 
   if (status === null) {
@@ -141,7 +150,7 @@ export const validateWorkerResult = (raw: Record<string, unknown>): Validation<W
       ...(source === undefined ? {} : { source }),
       ...(settings === undefined ? {} : { settings }),
       ...(status === 'limited' ? { limit: readReportedLimit(raw.limit) } : {}),
-      ...(Number.isSafeInteger(raw.attempt) ? { attempt: raw.attempt as number } : {}),
+      attempt,
     },
   }
 }

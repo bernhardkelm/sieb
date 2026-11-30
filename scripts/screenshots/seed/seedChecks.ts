@@ -1,4 +1,4 @@
-import type { ChecksResponse } from '#core/check.ts'
+import type { CheckPhase, ChecksResponse } from '#core/check.ts'
 import type { CheckCreateResponse } from '#core/checkQueueing.ts'
 import type { WorkerClaim } from '#core/workerProtocol.ts'
 import { finishedChecks, type FinishedCheckSeed } from '#scripts/screenshots/seed/checkSeeds.ts'
@@ -8,13 +8,20 @@ import { IMAGE, type FindingLookup } from '#scripts/screenshots/seed/seedImages.
 import type { McpClient, SiebApi } from '#scripts/screenshots/seed/siebApi.ts'
 
 export interface CheckTargets {
-  running: { vulnId: string; imageRef: string }
+  running: { vulnId: string; imageRef: string; phase: CheckPhase }[]
   cancelled: { vulnId: string; imageRef: string }
   queued: { vulnId: string; imageRef: string; byOther: boolean }[]
 }
 
+/** A running check, it needs heartbeats to stay one */
+export interface RunningSeed {
+  checkId: number
+  attempt: number
+  phase: CheckPhase
+}
+
 export interface SeededChecks {
-  runningCheckId: number
+  running: RunningSeed[]
   detailCheckId: number // newest finished check, done with a proposal
 }
 
@@ -43,6 +50,18 @@ const queue = async (
 }
 
 /**
+ * Sends the heartbeat of a running check.
+ * @param {SiebApi} api - Seed client
+ * @param {RunningSeed} check - Running check
+ * @returns {Promise<void>} - Resolves once sieb took it
+ */
+export const sendHeartbeat = async (api: SiebApi, check: RunningSeed): Promise<void> => {
+  const { checkId, attempt, phase } = check
+
+  await api.worker(`/checks/${checkId}/heartbeat`, { phase, attempt })
+}
+
+/**
  * Runs one finished check the way the worker reports it: claim, heartbeat, the proposal through
  * MCP with the check's token, then the result.
  * @param {SiebApi} api - Seed client
@@ -59,7 +78,7 @@ const runCheck = async (
   const claim = await api.worker<WorkerClaim>('/claim')
   const digests = (claim.images ?? []).flatMap((image) => image.imageDigest ?? [])
 
-  await api.worker(`/checks/${claim.checkId}/heartbeat`, { phase: 'investigating' })
+  await sendHeartbeat(api, { ...claim, phase: 'investigating' })
 
   if (seed.proposal !== null) {
     const related =
@@ -83,6 +102,7 @@ const runCheck = async (
     pulledDigest: digests[0] ?? null,
     pulledDigests: digests,
     source: seed.source,
+    attempt: claim.attempt,
   })
 
   return claim.checkId
@@ -90,13 +110,13 @@ const runCheck = async (
 
 /**
  * Seeds the Checks page: a cancelled check, the finished checks, accepting the proposals that
- * should leave the Inbox, a running one claimed by the worker and two queued, one of them by
- * the second user.
+ * should leave the Inbox, running ones claimed by workers and two queued, one of them by the second
+ * user.
  * @param {SiebApi} api - Seed client
  * @param {FindingLookup} id - Finding lookup
  * @param {CheckTargets} targets - Findings of the running, cancelled and queued checks
  * @param {string} otherUser - Second user
- * @returns {Promise<SeededChecks>} - Ids of the running check, which needs heartbeats, and of the newest finished one
+ * @returns {Promise<SeededChecks>} - Running checks, which need heartbeats, and the id of the newest finished one
  */
 export const seedChecks = async (
   api: SiebApi,
@@ -120,10 +140,16 @@ export const seedChecks = async (
     }
   }
 
-  await queue(api, [id(targets.running.vulnId, targets.running.imageRef)])
-  const running = await api.worker<WorkerClaim>('/claim')
+  const running: RunningSeed[] = []
 
-  await api.worker(`/checks/${running.checkId}/heartbeat`, { phase: 'investigating' })
+  for (const { vulnId, imageRef, phase } of targets.running) {
+    await queue(api, [id(vulnId, imageRef)])
+    const { checkId, attempt } = await api.worker<WorkerClaim>('/claim')
+    const check = { checkId, attempt, phase }
+
+    await sendHeartbeat(api, check)
+    running.push(check)
+  }
 
   for (const target of targets.queued) {
     await queue(api, [id(target.vulnId, target.imageRef)], target.byOther ? otherUser : undefined)
@@ -131,9 +157,9 @@ export const seedChecks = async (
 
   const overview = await api.request<ChecksResponse>('GET', '/api/checks')
 
-  if (overview.running?.id !== running.checkId) {
-    throw new Error('the running check did not stay running')
+  if (overview.running.length !== running.length) {
+    throw new Error('the running checks did not stay running')
   }
 
-  return { runningCheckId: running.checkId, detailCheckId }
+  return { running, detailCheckId }
 }

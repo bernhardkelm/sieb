@@ -14,6 +14,7 @@ export interface CheckMetrics {
   durationSecondsSum: number // done and failed checks with a duration
   durationCount: number
   limitHits: Record<UsageLimit, number> // every limit a worker ever reported, deleted ones included
+  workerReturns: number // times a stopped or lost worker put a check back, deleted ones included
   paused: boolean // claims wait for a Claude limit
   workerOnline: boolean | null // null while SIEB_CHECKS_ENABLED is off
 }
@@ -21,8 +22,8 @@ export interface CheckMetrics {
 /**
  * Renders the Auto-check series: the open checks per state, the ended checks per status as a
  * counter, the run time of done and failed checks as a summary without quantiles, the reported
- * Claude limits as a counter and, only while checks are enabled, whether claims are paused and
- * whether the worker is online.
+ * Claude limits and the returns of stopped or lost workers as counters and, only while checks are
+ * enabled, whether claims are paused and whether a worker is online.
  * @param {CheckMetrics} metrics - Check values
  * @returns {string[]} - HELP, TYPE and sample lines
  */
@@ -52,6 +53,12 @@ export const renderCheckMetrics = (metrics: CheckMetrics): string[] => [
   ...USAGE_LIMITS.map((limit) =>
     sample('sieb_check_limit_hits_total', { limit }, metrics.limitHits[limit]),
   ),
+  ...metricHeader(
+    'sieb_check_worker_returns_total',
+    'counter',
+    'Times a stopped or lost worker put an Auto-check back into the queue.',
+  ),
+  sample('sieb_check_worker_returns_total', {}, metrics.workerReturns),
   ...(metrics.workerOnline === null
     ? []
     : [
@@ -64,7 +71,7 @@ export const renderCheckMetrics = (metrics: CheckMetrics): string[] => [
         ...metricHeader(
           'sieb_check_worker_online',
           'gauge',
-          'Whether the Auto-check worker reached sieb within the last 90 seconds.',
+          'Whether an Auto-check worker reached sieb within the last 90 seconds.',
         ),
         sample('sieb_check_worker_online', {}, metrics.workerOnline ? 1 : 0),
       ]),

@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import type { UsageDimension, UsageGroup } from '#core/checkUsage/overview.ts'
-import { escalatedText, outcomeText, SHARED_OUTCOMES } from '@/components/checkUsage/usageSplit'
+import { USAGE_OUTCOMES, type UsageDimension, type UsageGroup } from '#core/checkUsage/overview.ts'
+import { escalatedText, outcomeText } from '@/components/checkUsage/usageSplit'
 import {
   allTokens,
   USAGE_DIMENSION_LABELS,
@@ -35,7 +35,7 @@ defineProps<{
           <th scope="col">Tokens</th>
           <th scope="col">Cost</th>
           <th scope="col">Average</th>
-          <th v-for="outcome in SHARED_OUTCOMES" :key="outcome" scope="col">
+          <th v-for="outcome in USAGE_OUTCOMES" :key="outcome" scope="col">
             {{ USAGE_OUTCOME_LABELS[outcome] }}
           </th>
           <th v-if="dimension === 'tier'" scope="col">Escalated</th>
@@ -49,7 +49,7 @@ defineProps<{
           <td>{{ formatCount(allTokens(group)) }}</td>
           <td>{{ usageCostText(group) }}</td>
           <td>{{ usageAverageText(group) }}</td>
-          <td v-for="outcome in SHARED_OUTCOMES" :key="outcome">
+          <td v-for="outcome in USAGE_OUTCOMES" :key="outcome">
             {{ outcomeText(group, outcome) }}
           </td>
           <td v-if="dimension === 'tier'">{{ escalatedText(group) }}</td>

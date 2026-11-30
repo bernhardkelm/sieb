@@ -27,7 +27,7 @@ export interface CheckStart {
 }
 
 /**
- * Marks a queued check running in phase preparing with the propose token of its requester, the tier
+ * Marks a queued check running in phase preparing, as its next attempt, with the propose token of its requester, the tier
  * of its finding and the settings in force now, a later change of them no longer reaches it.
  * @param {DatabaseSync} db - Open database
  * @param {StoredCheck} check - Queued check
@@ -54,7 +54,8 @@ export const startCheck = (
 
   db.prepare(
     `UPDATE checks SET state = 'running', phase = 'preparing', started_at = ?,
-       heartbeat_at = ?, token_id = ?, run_settings = ?, host_list_hash = ?, tier = ?
+       heartbeat_at = ?, token_id = ?, run_settings = ?, host_list_hash = ?, tier = ?,
+       attempt = attempt + 1
      WHERE id = ?`,
   ).run(at, at, token.id, JSON.stringify(columns.settings), columns.hostListHash, tier, check.id)
 

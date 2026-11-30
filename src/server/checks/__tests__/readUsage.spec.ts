@@ -47,6 +47,7 @@ const result = (fields: Partial<WorkerResult> = {}): WorkerResult => ({
   usage: USAGE,
   reply: null,
   settings: SETTINGS,
+  attempt: 1,
   ...fields,
 })
 
@@ -57,17 +58,17 @@ const LIMITED = result({
 })
 
 /**
- * Claims the next check and ends its run.
+ * Claims the next check and ends its run as the claimed attempt.
  * @param {CheckFixture} fixture - Fixture
  * @param {WorkerResult} outcome - Result
  * @returns {number} - Check id
  */
 const runNext = ({ context, advance }: CheckFixture, outcome: WorkerResult): number => {
-  const id = claimForWorker(context)?.checkId ?? 0
+  const { checkId, attempt } = claimForWorker(context)!
 
   advance(MINUTE_MS)
-  recordResult(context, id, outcome)
-  return id
+  recordResult(context, checkId, { ...outcome, attempt })
+  return checkId
 }
 
 /**
@@ -141,7 +142,7 @@ describe('readUsage counting', () => {
     queueForUser(fixture.context, 'alice', [fixture.findings.nginx])
     cancelForUser(fixture.context, 'bob', runNext(fixture, LIMITED))
     expect(usageOf(fixture).windows.last5Hours).toMatchObject({
-      checks: 1,
+      checks: 0,
       stoppedRuns: 1,
       withUsage: 1,
       costUsd: 0.5,

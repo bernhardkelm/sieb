@@ -12,7 +12,15 @@ import {
   validateWorkerResult,
 } from '#core/checkValidation.ts'
 
-const RESULT = { status: 'done', error: null, durationMs: 1000, usage: null, reply: null }
+const RESULT = {
+  status: 'done',
+  error: null,
+  durationMs: 1000,
+  usage: null,
+  reply: null,
+  attempt: 1,
+}
+const INVALID_ATTEMPTS = [null, -1, 1.5, '1', Number.NaN, 2 ** 53, [1], {}, true]
 
 describe('validateCheckCreate', () => {
   it('keeps distinct ids in request order', () => {
@@ -49,12 +57,35 @@ describe('validateCheckCreate', () => {
 
 describe('validateHeartbeat', () => {
   it('accepts the known phases only', () => {
-    expect(validateHeartbeat({ phase: 'reporting' })).toEqual({
+    expect(validateHeartbeat({ phase: 'reporting', attempt: 2 })).toEqual({
       ok: true,
-      value: { phase: 'reporting' },
+      value: { phase: 'reporting', attempt: 2 },
     })
-    expect(validateHeartbeat({})).toMatchObject({ errors: [{ field: 'phase', code: 'required' }] })
-    expect(validateHeartbeat({ phase: 'idle' })).toMatchObject({ errors: [{ code: 'invalid' }] })
+    expect(validateHeartbeat({ attempt: 2 })).toEqual({
+      ok: false,
+      errors: [{ field: 'phase', code: 'required' }],
+    })
+    expect(validateHeartbeat({ phase: 'idle', attempt: 2 })).toEqual({
+      ok: false,
+      errors: [{ field: 'phase', code: 'invalid' }],
+    })
+  })
+
+  it('needs the attempt, an integer from 0', () => {
+    expect(validateHeartbeat({ phase: 'preparing', attempt: 0 })).toMatchObject({ ok: true })
+    expect(validateHeartbeat({ phase: 'preparing' })).toEqual({
+      ok: false,
+      errors: [{ field: 'attempt', code: 'required' }],
+    })
+    expect(validateHeartbeat({ phase: 'idle' })).toMatchObject({
+      errors: [{ field: 'phase' }, { field: 'attempt' }],
+    })
+    for (const attempt of INVALID_ATTEMPTS) {
+      expect(validateHeartbeat({ phase: 'preparing', attempt })).toEqual({
+        ok: false,
+        errors: [{ field: 'attempt', code: 'invalid' }],
+      })
+    }
   })
 })
 
@@ -161,13 +192,49 @@ describe('validateWorkerResult', () => {
   })
 
   it('needs a status and a duration', () => {
-    expect(validateWorkerResult({ durationMs: 1 })).toMatchObject({
+    expect(validateWorkerResult({ durationMs: 1, attempt: 1 })).toEqual({
+      ok: false,
       errors: [{ field: 'status', code: 'required' }],
     })
-    expect(validateWorkerResult({ status: 'done' })).toMatchObject({
+    expect(validateWorkerResult({ status: 'done', attempt: 1 })).toEqual({
+      ok: false,
       errors: [{ field: 'durationMs', code: 'required' }],
     })
+    expect(validateWorkerResult({ ...RESULT, status: 'returned' })).toEqual({
+      ok: false,
+      errors: [{ field: 'status', code: 'invalid' }],
+    })
   })
+
+  it('needs a valid attempt and never drops one', () => {
+    const { attempt: _attempt, ...without } = RESULT
+
+    expect(validateWorkerResult({ ...RESULT, attempt: 0 })).toMatchObject({ value: { attempt: 0 } })
+    expect(validateWorkerResult({ ...RESULT, attempt: 7 })).toMatchObject({ value: { attempt: 7 } })
+    expect(validateWorkerResult(without)).toEqual({
+      ok: false,
+      errors: [{ field: 'attempt', code: 'required' }],
+    })
+    for (const attempt of INVALID_ATTEMPTS) {
+      expect(validateWorkerResult({ ...RESULT, attempt })).toEqual({
+        ok: false,
+        errors: [{ field: 'attempt', code: 'invalid' }],
+      })
+    }
+  })
+
+  it('accepts a released result, without an error or a limit', () => {
+    const result = validateWorkerResult({
+      ...RESULT,
+      status: 'released',
+      error: 'the worker stopped',
+      limit: { kind: 'session', resetsAt: null },
+    })
+
+    expect(result).toMatchObject({ ok: true, value: { status: 'released', error: null } })
+    expect(result.ok && 'limit' in result.value).toBe(false)
+  })
+
   it('reads an optional pulled digest and refuses other text', () => {
     const digest = `sha256:${'d'.repeat(64)}`
 

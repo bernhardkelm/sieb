@@ -12,7 +12,12 @@ const ETA: QueueEta = {
   pauseMs: 0,
   windowsLeft: null,
 }
-const BASIS = { openChecks: 10, averageDurationMs: 10 * MINUTE_MS, capacity: null }
+const BASIS = {
+  openChecks: 10,
+  concurrency: 1,
+  averageDurationMs: 10 * MINUTE_MS,
+  capacity: null,
+}
 
 describe('approxDuration', () => {
   it.each([
@@ -34,6 +39,12 @@ describe('queueEstimateText', () => {
       total: 'Estimated time left: about 1.5 h',
       basis: 'Run time of 10 open checks at 10m 00s on average: about 1.5 h.',
     })
+  })
+
+  it('names the parallelism above one', () => {
+    expect(queueEstimateText(ETA, { ...BASIS, concurrency: 3 }).basis).toBe(
+      'Run time of 10 open checks at 10m 00s on average, 3 at once: about 1.5 h.',
+    )
   })
 
   it('names the limit, the windows and the pause', () => {

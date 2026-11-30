@@ -124,7 +124,7 @@ export const parsePrepareAnswer = (body: unknown): PrepareAnswer => {
 /**
  * Validates the 422 answer of the fetcher's prepare endpoint.
  * @param {unknown} body - Parsed JSON body
- * @returns {PrepareError} - Reason and the pulled primary image when known
+ * @returns {PrepareError} - Reason, the pulled primary image when known and whether the fetcher stopped
  * @throws {CheckFailure} - When the answer has an unexpected shape
  */
 export const parsePrepareError = (body: unknown): PrepareError => {
@@ -134,5 +134,9 @@ export const parsePrepareError = (body: unknown): PrepareError => {
 
   const pulled = Array.isArray(body.pulled) ? body.pulled.filter(isPulled).slice(0, 1) : []
 
-  return { error: capText(body.error, MAX_CHECK_ERROR_LENGTH), pulled }
+  return {
+    error: capText(body.error, MAX_CHECK_ERROR_LENGTH),
+    pulled,
+    stopped: body.stopped === true,
+  }
 }

@@ -1,10 +1,10 @@
-import type { CheckPhase } from '#core/check.ts'
-import type { WorkerClaim } from '#core/workerProtocol.ts'
+import type { WorkerClaim, WorkerHeartbeat } from '#core/workerProtocol.ts'
 import { buildCheckPrompt } from '#core/checkPrompt.ts'
 import type { CheckContext } from '#server/checks/checkContext.ts'
 import { claimLogLine, endLogLine } from '#server/checks/checkLogLines.ts'
-import { expireAndLog } from '#server/checks/readChecks.ts'
-import { getCheck, touchRunningCheck } from '#server/db/checkRepository.ts'
+import { expireAndLog } from '#server/checks/expireAndLog.ts'
+import { touchRunningCheck } from '#server/db/checkHeartbeats.ts'
+import { getCheck } from '#server/db/checkRepository.ts'
 import { claimCheck } from '#server/db/claimCheck.ts'
 import { readPause } from '#server/db/limitHits.ts'
 import { triageWorkflow } from '#server/mcp/triagePromptText.ts'
@@ -25,12 +25,12 @@ export const pausedSeconds = (context: CheckContext): number | null => {
 }
 
 /**
- * Starts the next queued check for the worker after failing timed out ones, unless a Claude limit
- * pauses the claims. The prompt carries the
- * full triage workflow, a headless run cannot load the triage_finding prompt. The answer is the
- * only place the token secret appears.
+ * Starts the next queued check for a worker after expiring timed out ones, unless a Claude limit
+ * pauses the claims or as many checks run as may run at once. The prompt carries the full triage
+ * workflow, a headless run cannot load the triage_finding prompt. The answer is the only place the
+ * token secret appears.
  * @param {CheckContext} context - Check context
- * @returns {WorkerClaim | null} - Assignment, null during a pause, while a check runs or the queue is empty
+ * @returns {WorkerClaim | null} - Assignment, null during a pause, while no more may run or the queue is empty
  */
 export const claimForWorker = (context: CheckContext): WorkerClaim | null => {
   expireAndLog(context)
@@ -44,6 +44,7 @@ export const claimForWorker = (context: CheckContext): WorkerClaim | null => {
     {
       publicRegistries: context.publicRegistries,
       timeoutSeconds: context.timeoutSeconds,
+      concurrency: context.concurrency,
       credentialVault: context.privateVault,
     },
     context.clock(),
@@ -64,6 +65,7 @@ export const claimForWorker = (context: CheckContext): WorkerClaim | null => {
 
   return {
     checkId: check.id,
+    attempt: check.attempt,
     findingId: finding.id,
     vulnId: finding.vulnId,
     imageRef: pull.imageRef,
@@ -74,27 +76,26 @@ export const claimForWorker = (context: CheckContext): WorkerClaim | null => {
     token: secret,
     timeoutSeconds: context.timeoutSeconds,
     maxTurns: context.maxTurns,
-    attempt: check.limitReturns,
     settings,
   }
 }
 
 /**
- * Records a heartbeat after failing timed out checks, so a heartbeat of a timed out check is
- * refused like one of a cancelled check.
+ * Records a heartbeat after expiring timed out checks, so a heartbeat of a timed out check is
+ * refused like one of a cancelled check, also while a later run of the check goes on.
  * @param {CheckContext} context - Check context
  * @param {number} id - Check id
- * @param {CheckPhase} phase - Phase the worker is in
- * @returns {WorkerUpdate} - ok, not_found for an unknown check, not_running once it ended
+ * @param {WorkerHeartbeat} heartbeat - Phase the worker is in and its attempt
+ * @returns {WorkerUpdate} - ok, not_found for an unknown check, not_running once that run is over
  */
 export const recordHeartbeat = (
   context: CheckContext,
   id: number,
-  phase: CheckPhase,
+  heartbeat: WorkerHeartbeat,
 ): WorkerUpdate => {
   expireAndLog(context)
 
-  if (touchRunningCheck(context.db, id, phase, context.clock())) {
+  if (touchRunningCheck(context.db, id, heartbeat, context.clock())) {
     return 'ok'
   }
 

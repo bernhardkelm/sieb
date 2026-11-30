@@ -1,6 +1,7 @@
 import type { DatabaseSync } from 'node:sqlite'
 
 import type { CredentialVault } from '#server/credentials/credentialVault.ts'
+import { countRunningChecks } from '#server/db/checkRepository.ts'
 import type { CheckRow, StoredCheck } from '#server/db/checkRows.ts'
 import { toStoredCheck } from '#server/db/checkRows.ts'
 import { readClaimTarget, type ClaimTarget } from '#server/db/claimTarget.ts'
@@ -15,6 +16,7 @@ export type ClaimedCheck = StartedCheck & ClaimTarget
 export interface ClaimContext {
   publicRegistries: readonly string[]
   timeoutSeconds: number
+  concurrency: number // checks that may run at once
   credentialVault?: CredentialVault | null // vault of usable credentials, null while private access is off
 }
 
@@ -38,23 +40,24 @@ const nextQueued = (db: DatabaseSync): StoredCheck | null => {
 }
 
 /**
- * Starts the next queued check in one transaction unless a check is running: mints the propose
- * token of its requester and marks it running in phase preparing. Queued checks that cannot or must
- * not start any more end on the way, see readClaimTarget.
+ * Starts the next queued check in one transaction unless as many checks run as may run at once:
+ * mints the propose token of its requester and marks it running in phase preparing. Queued checks
+ * that cannot or must not start any more end on the way, see readClaimTarget.
  * @param {DatabaseSync} db - Open database
- * @param {ClaimContext} context - Public registries, check timeout and credential vault
+ * @param {ClaimContext} context - Public registries, check timeout, concurrency and credential vault
  * @param {Date} now - Claim time
  * @returns {ClaimResult} - Started check with its token secret, and the checks that ended at claim
  */
 export const claimCheck = (db: DatabaseSync, context: ClaimContext, now: Date): ClaimResult =>
   inTransaction(db, () => {
     const skipped: StoredCheck[] = []
-    const { publicRegistries, credentialVault = null, timeoutSeconds } = context
-    const sources = readImageAccessSources(db, { publicRegistries, credentialVault })
+    const { publicRegistries, credentialVault = null, timeoutSeconds, concurrency } = context
 
-    if (db.prepare(`SELECT 1 FROM checks WHERE state = 'running'`).get() !== undefined) {
+    if (countRunningChecks(db) >= concurrency) {
       return { claimed: null, skipped }
     }
+
+    const sources = readImageAccessSources(db, { publicRegistries, credentialVault })
 
     for (let next = nextQueued(db); next !== null; next = nextQueued(db)) {
       const target = readClaimTarget(db, next, sources)

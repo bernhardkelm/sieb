@@ -5,6 +5,7 @@ import { buildProposalInput } from '#core/__tests__/proposalBuilders.ts'
 import type { WorkerClaim } from '#core/workerProtocol.ts'
 import { checkFixture, NGINX, PUBLIC_URL, START } from '#server/checks/__tests__/checkFixtures.ts'
 import { finish, runUnsure, sonnetFixture } from '#server/checks/__tests__/escalationFixture.ts'
+import { RETURNS } from '#server/checks/__tests__/workerReturnFixture.ts'
 import { cancelForUser, queueForUser, resumeForUser } from '#server/checks/userCommands.ts'
 import { claimForWorker } from '#server/checks/workerCommands.ts'
 import { getCheck } from '#server/db/checkRepository.ts'
@@ -159,6 +160,50 @@ describe('a call whose token ended while its body arrived', () => {
     expect(answer).toContain('"isError":true')
     expect(listProposals(fixture.db)).toEqual([])
     expect(getCheck(fixture.db, claim.checkId)?.state).toBe('queued')
+  })
+})
+
+describe.each(RETURNS)('a token of a check that was %s', (_, stop) => {
+  it('files nothing with a call whose body arrived after it', async () => {
+    const fixture = checkFixture()
+    const claim = start(fixture)
+    const answer = await lateCall(fixture, claim, () => stop(fixture, claim))
+
+    expect(answer).toContain('"isError":true')
+    expect(answer).toContain('nothing was filed')
+    expect(listProposals(fixture.db)).toEqual([])
+    expect(getCheck(fixture.db, claim.checkId)?.state).toBe('queued')
+  })
+
+  it('files nothing with such a call while the check runs again', async () => {
+    const fixture = checkFixture()
+    const claim = start(fixture)
+    const answer = await lateCall(fixture, claim, () => {
+      stop(fixture, claim)
+      expect(claimForWorker(fixture.context)).toMatchObject({ checkId: claim.checkId, attempt: 2 })
+    })
+
+    expect(answer).toContain('"isError":true')
+    expect(listProposals(fixture.db)).toEqual([])
+    expect(getCheck(fixture.db, claim.checkId)?.state).toBe('running')
+  })
+
+  it('is never the token of a later run, only that one files', () => {
+    const fixture = checkFixture()
+    const { db, context } = fixture
+    const claim = start(fixture)
+    const old = getCheck(db, claim.checkId)!.tokenId!
+
+    stop(fixture, claim)
+    expect(fileAsCheck(fixture, claim.checkId, old)).toEqual({ ok: false, error: 'access_ended' })
+    claimForWorker(context)
+
+    const current = getCheck(db, claim.checkId)!.tokenId!
+
+    expect(current).toBeGreaterThan(old)
+    expect(fileAsCheck(fixture, claim.checkId, old)).toEqual({ ok: false, error: 'access_ended' })
+    expect(fileAsCheck(fixture, claim.checkId, current).ok).toBe(true)
+    expect(listProposals(db)).toHaveLength(1)
   })
 })
 

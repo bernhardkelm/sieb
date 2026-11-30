@@ -34,9 +34,10 @@ when it is set, see [Metrics port](deployment.md#metrics-port):
 | `sieb_checks_open{state}` | gauge | Auto-checks `queued` and `running` |
 | `sieb_checks_finished_total{status}` | counter | Every check that ever ended, by `done`, `failed` and `cancelled`, deleted ones included |
 | `sieb_check_duration_seconds` | summary | `_sum` and `_count` over done and failed checks, deleted ones included, no quantiles |
-| `sieb_check_limit_hits_total{limit}` | counter | Claude limits that stopped a check, deleted ones included: `session`, `weekly`, `opus`, `sonnet`, `fable`, `usage`, `rate_limit`, `overloaded`, see [Claude limits](auto-check.md#claude-limits). Such a check has not ended, so it is not in `sieb_checks_finished_total` |
+| `sieb_check_limit_hits_total{limit}` | counter | Claude limits that stopped a check, one that stopped several running checks once, deleted ones included: `session`, `weekly`, `opus`, `sonnet`, `fable`, `usage`, `rate_limit`, `overloaded`, see [Claude limits](auto-check.md#claude-limits). Such a check has not ended, so it is not in `sieb_checks_finished_total` |
+| `sieb_check_worker_returns_total` | counter | Times a [stopped or lost worker](auto-check.md#when-a-worker-stops) put a check back into the queue, of deleted checks included. A check that ended instead, done with its proposal or failed, adds nothing |
 | `sieb_checks_paused` | gauge | `1` while the queue waits for a Claude limit to reset. Only with `SIEB_CHECKS_ENABLED` |
-| `sieb_check_worker_online` | gauge | `1` while the worker reached sieb within the last 90 seconds. Only with `SIEB_CHECKS_ENABLED` |
+| `sieb_check_worker_online` | gauge | `1` while a worker reached sieb within the last 90 seconds. Only with `SIEB_CHECKS_ENABLED` |
 
 Alerts for an unscraped sieb, an offline worker and a stuck queue are in
 [Prometheus rules](prometheus-rules.md#auto-check-alerts). A useful extra alert fires when syncs
@@ -173,10 +174,15 @@ Restore with the release that wrote the backup or a newer one. Remove `sieb.db.o
    own transaction, so a failed step leaves the previous version intact.
 
 The short downtime does not wake anyone: the silencing rules hold the last known set for up to six
-hours, see [Timing](prometheus-rules.md#timing). An Auto-check running during the restart may
-fail; retry it from the Checks page.
+hours, see [Timing](prometheus-rules.md#timing).
 
-Run sieb and the Auto-check worker at the same release, and upgrade both together.
+Run sieb and the Auto-check worker at the same release, and upgrade both together. Apply both at once:
+
+- The stopping workers hand their checks [back](auto-check.md#when-a-worker-stops), sieb takes them as
+  soon as it runs again. One whose worker gave up before that returns two minutes after the start of sieb.
+- When only sieb restarts, running checks go on, and the workers have two minutes from its start to reach
+  it again. Claude cannot reach sieb in between, so a check that wanted to file its proposal at that moment
+  may end without one.
 
 There is no downgrade path. An older release refuses a database that a newer one migrated, with
 `database schema version N is newer than this code (M), update sieb first`. To roll back, restore
@@ -199,7 +205,7 @@ Claude connector's client has no secret in sieb, sieb only verifies its tokens.
 [Set it up](auto-check.md#set-it-up), both read it from the key `worker-secret` of the
 `sieb-checker` Secret. Generate a new one with `openssl rand -hex 32`, update that key, then
 restart sieb and the worker. Between the two restarts the worker is refused and shows offline.
-Rotate while no check runs, or retry the check that fails.
+Running checks go back into the queue, at once or after two minutes.
 
 ### Fetcher and local secrets
 
@@ -305,6 +311,9 @@ hours. The sync status dot then turns amber, and its tooltip shows the last erro
 | Alerts keep firing after a decision | The alert reads the raw Trivy metric, or the scrape job is not `sieb` | Point it at `sieb:trivy_finding_open:info` and check `up{job="sieb"}` |
 | Claude can read but not file proposals | The connector was authorized without `sieb:propose` | Disconnect and connect it again, see [Connect](working-with-claude.md#connect) |
 | `sieb_check_worker_online` is 0 | The worker cannot reach the worker port, or its secret differs | Check `SIEB_WORKER_URL`, both NetworkPolicies and the secret, then the worker log |
+| Fewer checks run at once than `SIEB_CHECK_CONCURRENCY`, though others wait | Fewer worker pods than that, or one of them cannot claim | Compare `replicas` and the pods, then read the worker logs, see [How many workers](auto-check.md#how-many-workers) |
+| `sieb_check_worker_returns_total` rises without a rollout | Worker pods die or lose sieb | Look for out-of-memory kills, evictions and a restarting fetcher, then at the worker port |
+| A check failed: "The worker stopped or was lost again after 3 returns to the queue." | The same four times for one check | The same, then **Retry**, see [When a worker stops](auto-check.md#when-a-worker-stops) |
 | `sieb_checks_paused` is 1, queued checks do not start | A Claude limit was reached | Wait for the time on the Checks page, or **Resume now** once the limit is raised, see [Claude limits](auto-check.md#claude-limits) |
 | A check failed: "Stopped by a Claude limit (...) again after 10 returns to the queue." | Limits kept stopping this check | Raise the limit or wait for it, then **Retry**, see [Claude limits](auto-check.md#claude-limits) |
 | Private access is on and checks do not reach an own web host | Nobody confirmed the host while private access was on | **Confirm hosts** in the Auto-check settings, see [Settings](auto-check.md#settings) |

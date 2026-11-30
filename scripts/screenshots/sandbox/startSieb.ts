@@ -81,6 +81,7 @@ export const startSieb = async (options: SandboxOptions): Promise<SiebSandbox> =
     SIEB_MCP_ENABLED: 'true',
     SIEB_PUBLIC_URL: PUBLIC_URL,
     SIEB_CHECKS_ENABLED: 'true',
+    SIEB_CHECK_CONCURRENCY: '2',
     SIEB_WORKER_PORT: String(workerPort),
     SIEB_WORKER_SECRET: workerSecret,
     SIEB_FETCHER_SECRET: secret(),

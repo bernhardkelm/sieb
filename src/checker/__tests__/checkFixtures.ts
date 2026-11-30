@@ -7,6 +7,7 @@ import type { PulledImage } from '#checker/workspace/resolveImage.ts'
 
 export const CLAIM: WorkerClaim = {
   checkId: 7,
+  attempt: 2,
   findingId: 42,
   vulnId: 'CVE-2099-0001',
   imageRef: 'docker.io/library/nginx:1.27',

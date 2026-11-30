@@ -162,7 +162,7 @@ describe('limitSignalOf', () => {
       buildRun({ endedAt: at('10:01') }),
       buildRun({ endedAt: at('11:00'), kind: 'failed', outcome: 'failed' }),
       buildRun({ endedAt: at('11:10'), kind: 'failed', outcome: 'failed', started: false }),
-      buildRun({ endedAt: at('11:20'), kind: 'cancelled', outcome: 'cancelled' }),
+      buildRun({ endedAt: at('11:20'), kind: 'cancelled', outcome: null }),
       buildStoppedRun({ endedAt: at('12:00') }),
       buildRun({ endedAt: at('12:00') }),
       buildRun({ endedAt: at('12:01') }),

@@ -12,6 +12,8 @@ import { notifyError, notifySuccess } from '@/toast/toastManager'
 
 defineProps<{
   pause: CheckPause
+  /** Checks that still run during the pause */
+  running: number
 }>()
 
 const checks = useChecksStore()
@@ -43,7 +45,7 @@ const resume = async (): Promise<void> => {
 <template>
   <CalloutBox class="check-pause" as="section" tone="warning" aria-label="Checks paused">
     <p class="title" role="status"><AppIcon name="pause" /> {{ pauseText(pause, now) }}</p>
-    <p>{{ pauseDetail(pause) }}</p>
+    <p>{{ pauseDetail(pause, running) }}</p>
     <template #actions>
       <BaseButton :aria-disabled="resuming" @click="resume">Resume now</BaseButton>
     </template>

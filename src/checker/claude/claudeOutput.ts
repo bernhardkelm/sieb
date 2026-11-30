@@ -1,5 +1,5 @@
 import type { CheckUsage } from '#core/checkUsage.ts'
-import type { WorkerResult } from '#core/workerProtocol.ts'
+import type { WorkerResultParts } from '#core/workerProtocol.ts'
 import { capText, MAX_CHECK_ERROR_LENGTH, MAX_CHECK_REPLY_LENGTH } from '#core/checkLimits.ts'
 import { isPlainObject } from '#core/isPlainObject.ts'
 import { readUsage } from '#checker/claude/claudeUsage.ts'
@@ -18,8 +18,6 @@ export interface ClaudeOutput {
   apiErrorType: string | null // error type of the API body, for the log
   errorText: string // text of an error result, empty for a success
 }
-
-type ResultParts = Omit<WorkerResult, 'durationMs'>
 
 const SUBTYPE_ERRORS: Record<string, string> = {
   error_max_turns: 'Claude reached the turn limit',
@@ -118,14 +116,14 @@ const claudeError = (
  * @param {ClaudeOutput | null} output - Parsed output
  * @param {number} timeoutSeconds - Wall-clock limit the run had
  * @param {Date} now - Current time, for the reset time of a limit
- * @returns {ResultParts} - Status, error, usage and reply, a limit instead of the reply
+ * @returns {WorkerResultParts} - Status, error, usage and reply, a limit instead of the reply
  */
 export const claudeResult = (
   run: CapturedRun,
   output: ClaudeOutput | null,
   timeoutSeconds: number,
   now: Date,
-): ResultParts => {
+): WorkerResultParts => {
   const error = claudeError(run, output, timeoutSeconds)
   const limit =
     output === null || run.timedOut || run.exit.error ? null : recognizeLimit(output, now)

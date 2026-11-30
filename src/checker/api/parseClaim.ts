@@ -1,5 +1,6 @@
 import type { WorkerClaim } from '#core/workerProtocol.ts'
 import { MAX_CHECK_MAX_TURNS, MAX_CHECK_TIMEOUT_SECONDS } from '#core/checkLimits.ts'
+import { isCheckAttempt } from '#core/checkAttemptValidation.ts'
 import { isClaimSettings } from '#core/checkRunSettingsValidation.ts'
 import {
   claimImages,
@@ -11,20 +12,23 @@ const TOKEN_PATTERN = /^[\x21-\x7e]{1,512}$/
 const PROMPT_MAX_LENGTH = 100_000
 const VULN_ID_MAX_LENGTH = 200
 
-/** A claim with an invalid field, the check is reported as failed when its id is known */
+/** A claim with an invalid field, the check is reported as failed when its id and attempt are known */
 export class InvalidClaimError extends Error {
   readonly checkId: number | null
+  readonly attempt: number | null
 
   /**
    * Creates the error for the first invalid field.
    * @param {string} field - Field name
    * @param {number | null} checkId - Id of the claimed check, null when it is invalid itself
+   * @param {number | null} attempt - Attempt of the claim, null when it is invalid itself
    * @returns {void}
    */
-  constructor(field: string, checkId: number | null) {
+  constructor(field: string, checkId: number | null, attempt: number | null) {
     super(`invalid claim: ${field}`)
     this.name = 'InvalidClaimError'
     this.checkId = checkId
+    this.attempt = attempt
   }
 }
 
@@ -36,14 +40,6 @@ export class InvalidClaimError extends Error {
  */
 const isPositiveInt = (value: unknown, max: number): value is number =>
   typeof value === 'number' && Number.isInteger(value) && value >= 1 && value <= max
-
-/**
- * Returns whether a value counts the limited runs of a check.
- * @param {unknown} value - Value
- * @returns {boolean} - Whether it is an integer from 0
- */
-const isAttempt = (value: unknown): value is number =>
-  value === 0 || isPositiveInt(value, Number.MAX_SAFE_INTEGER)
 
 /**
  * Returns whether a value is an http or https URL.
@@ -95,15 +91,16 @@ export const parseClaim = (body: unknown): WorkerClaim => {
     ['token', typeof claim.token === 'string' && TOKEN_PATTERN.test(claim.token)],
     ['timeoutSeconds', isPositiveInt(claim.timeoutSeconds, MAX_CHECK_TIMEOUT_SECONDS)],
     ['maxTurns', isPositiveInt(claim.maxTurns, MAX_CHECK_MAX_TURNS)],
-    ['attempt', claim.attempt === undefined || isAttempt(claim.attempt)],
+    ['attempt', isCheckAttempt(claim.attempt)],
     ['settings', isClaimSettings(claim.settings)],
   ]
   const invalid = checks.find(([, valid]) => !valid)
 
   if (invalid) {
     const checkId = isPositiveInt(claim.checkId, Number.MAX_SAFE_INTEGER) ? claim.checkId : null
+    const attempt = isCheckAttempt(claim.attempt) ? claim.attempt : null
 
-    throw new InvalidClaimError(invalid[0], checkId)
+    throw new InvalidClaimError(invalid[0], checkId, attempt)
   }
 
   const valid = {
@@ -115,8 +112,8 @@ export const parseClaim = (body: unknown): WorkerClaim => {
 }
 
 /**
- * Parses the text of a claim answer. A body that is not JSON still names the check id when it
- * contains one, so the worker can fail that check instead of leaving it running until timeout.
+ * Parses the text of a claim answer. A body that is not JSON still names check id and attempt when
+ * it contains them, so the worker can fail that check instead of leaving it running until timeout.
  * @param {string} text - Body of a 200 claim answer
  * @returns {WorkerClaim} - The claim
  * @throws {InvalidClaimError} - For a body that is no JSON or an invalid claim
@@ -128,8 +125,13 @@ export const parseClaimText = (text: string): WorkerClaim => {
     body = JSON.parse(text)
   } catch {
     const id = /"checkId"\s*:\s*(\d{1,15})\b/.exec(text)?.[1]
+    const attempt = /"attempt"\s*:\s*(\d{1,15})\b/.exec(text)?.[1]
 
-    throw new InvalidClaimError('body is no JSON', id === undefined ? null : Number(id))
+    throw new InvalidClaimError(
+      'body is no JSON',
+      id === undefined ? null : Number(id),
+      attempt === undefined ? null : Number(attempt),
+    )
   }
 
   return parseClaim(body)

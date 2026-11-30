@@ -6,8 +6,8 @@ import { queryString } from '@/api/queryString'
 export const CHECKS_URL = '/api/checks'
 
 /**
- * Fetches the Auto-checks: whether the feature is on, the worker state, the running check, the
- * queue and the recent ones.
+ * Fetches the Auto-checks: whether the feature is on, the worker state, how many checks may
+ * run at once, the running ones, the queue and the recent ones.
  * @returns {Promise<ChecksResponse>} - Checks
  */
 export const fetchChecks = (): Promise<ChecksResponse> => apiRequest(CHECKS_URL)

@@ -10,6 +10,14 @@ export interface QueueEstimateText {
   basis: string // what it rests on
 }
 
+/** What an estimate was made from */
+export interface QueueEstimateBasis {
+  openChecks: number
+  concurrency: number // checks that may run at once
+  averageDurationMs: number
+  capacity: LimitCapacity | null
+}
+
 /**
  * Formats a number of windows to halves.
  * @param {number} windows - Windows
@@ -42,16 +50,14 @@ const limitText = (eta: QueueEta, capacity: LimitCapacity | null): string => {
 /**
  * Describes the estimate of the queue and what it rests on.
  * @param {QueueEta} eta - Estimate
- * @param {{ openChecks: number; averageDurationMs: number; capacity: LimitCapacity | null }} basis - What it was made from
+ * @param {QueueEstimateBasis} basis - What it was made from
  * @returns {QueueEstimateText} - Estimate and basis
  */
-export const queueEstimateText = (
-  eta: QueueEta,
-  basis: { openChecks: number; averageDurationMs: number; capacity: LimitCapacity | null },
-): QueueEstimateText => {
+export const queueEstimateText = (eta: QueueEta, basis: QueueEstimateBasis): QueueEstimateText => {
+  const parallel = basis.concurrency > 1 ? `, ${basis.concurrency} at once` : ''
   const runtime =
     `Run time of ${countOf(basis.openChecks, 'open check')} at ` +
-    `${formatElapsed(basis.averageDurationMs)} on average: ${approxDuration(eta.runtimeMs)}.`
+    `${formatElapsed(basis.averageDurationMs)} on average${parallel}: ${approxDuration(eta.runtimeMs)}.`
   const pause = eta.pauseMs > 0 ? ` Pause: ${approxDuration(eta.pauseMs)}.` : ''
 
   return {

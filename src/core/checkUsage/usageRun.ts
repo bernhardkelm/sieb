@@ -9,7 +9,7 @@ export interface UsageRun {
   started: boolean
   durationMs: number | null
   usage: RunUsage | null // null when the worker reported none
-  outcome: UsageOutcome | null // null for a stopped run
+  outcome: UsageOutcome | null // null for a stopped run and a cancelled check
   model: string | null // model with the most output tokens, null when not recorded
   effort: string | null // null when not recorded
   tier: UsageTier | null // null when not recorded
@@ -28,15 +28,19 @@ export interface RunUsage {
  * @param {'done' | 'failed' | 'cancelled'} state - State
  * @param {ProposalVerdict | null} verdict - Verdict of its proposal, null without one
  * @param {ProposalConfidence | null} confidence - Confidence of its proposal, null without one
- * @returns {UsageOutcome} - Outcome
+ * @returns {UsageOutcome | null} - Outcome, null for a cancelled check
  */
 export const outcomeOfRun = (
   state: 'done' | 'failed' | 'cancelled',
   verdict: ProposalVerdict | null,
   confidence: ProposalConfidence | null,
-): UsageOutcome => {
-  if (state !== 'done') {
-    return state
+): UsageOutcome | null => {
+  if (state === 'cancelled') {
+    return null
+  }
+
+  if (state === 'failed') {
+    return 'failed'
   }
 
   if (verdict === null) {

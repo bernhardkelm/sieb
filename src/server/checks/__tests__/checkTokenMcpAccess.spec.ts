@@ -74,7 +74,7 @@ describe('check token on /mcp', () => {
     const result = await worker.request(`/worker/checks/${claim.checkId}/result`, {
       method: 'POST',
       headers: WORKER,
-      body: JSON.stringify(RESULT),
+      body: JSON.stringify({ ...RESULT, attempt: claim.attempt }),
     })
 
     expect(result.status).toBe(204)

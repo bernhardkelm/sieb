@@ -27,18 +27,20 @@ export interface WorkerClaim {
   token: string // short-lived token of the requester bound to this check's finding, revoked when it ends
   timeoutSeconds: number
   maxTurns: number
-  attempt?: number // limitReturns of the check at the claim, the result repeats it
+  attempt: number // number of this run of the check, every heartbeat and the result repeat it
   settings?: ClaimSettings | null // sieb's settings when the check started, absent leaves the worker's environment in force
 }
 
 /** POST /worker/checks/:id/heartbeat body, 409 answers tell the worker to abort (cancelled or timed out) */
 export interface WorkerHeartbeat {
   phase: CheckPhase
+  attempt: number // attempt of the claim
 }
 
 /** POST /worker/checks/:id/result body */
 export interface WorkerResult {
-  status: 'done' | 'failed' | 'limited' // limited: a Claude limit stopped the check, sieb queues it again
+  // limited: a Claude limit stopped the check, released: the worker or its fetcher stopped, sieb queues both again
+  status: 'done' | 'failed' | 'limited' | 'released'
   error: string | null // short reason, at most MAX_CHECK_ERROR_LENGTH code points
   durationMs: number
   usage: CheckUsage | null
@@ -48,5 +50,8 @@ export interface WorkerResult {
   source?: CheckedSource | null // repository checked out for the primary image, absent from older workers
   settings?: ReportedRunSettings | null // what the check ran with, absent for a claim the worker refused
   limit?: ReportedLimit // limited results only
-  attempt?: number // attempt of the claim, tells a repeated result from one of a later run
+  attempt: number // attempt of the claim, tells a repeated result from one of a later run
 }
+
+/** Result of a run before the worker adds its time and attempt */
+export type WorkerResultParts = Omit<WorkerResult, 'durationMs' | 'attempt'>

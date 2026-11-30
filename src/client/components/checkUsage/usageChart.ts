@@ -56,7 +56,11 @@ export const usageBars = (days: readonly UsageDay[], metric: UsageMetric): Usage
  * @returns {boolean} - False when nothing ran and no limit was reached
  */
 export const hasUsage = (days: readonly UsageDay[]): boolean =>
-  days.some((day) => day.checks > 0 || day.stoppedRuns > 0 || day.limitHits > 0)
+  days.some((day) =>
+    [day.checks, day.stoppedRuns, day.withUsage, day.runtimeMs, day.limitHits].some(
+      (value) => value > 0,
+    ),
+  )
 
 /**
  * Describes the values of a day.

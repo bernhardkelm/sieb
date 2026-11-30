@@ -94,7 +94,7 @@ src/
     main.ts        reads the config and runs the poll loop
     config/        value parsers, secrets from files, link to the fetcher, the fallback host list
     api/           worker API client and claim validation
-    check/         poll loop with backoff, one check run, heartbeat, workspace wipe
+    check/         poll loop with backoff, one check run, heartbeat, hand-back, workspace wipe
     workspace/     check paths, crane export through the tar filter, symlink containment, inventory
     tar/           streaming tar rewriter that drops unsafe entries before extraction
     claude/        claude -p arguments, environment, permission settings, prompt, output parsing
@@ -215,6 +215,8 @@ docker run --rm --read-only --cap-drop ALL --security-opt no-new-privileges \
   firewall. Docker Desktop on macOS and Windows needs neither.
 - The worker needs GNU tar, crane, syft and the inspect binaries, so run it from the image rather than
   with `node src/checker/main.ts` on macOS.
+- To run several checks at once, start sieb with `SIEB_CHECK_CONCURRENCY` and run one worker container
+  per check. With the fetcher, every worker needs a fetcher container and a shared volume of its own.
 
 ### With the fetcher
 

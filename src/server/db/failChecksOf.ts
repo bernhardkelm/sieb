@@ -8,8 +8,8 @@ import { inTransaction } from '#server/db/inTransaction.ts'
 export const REFUSED_REQUESTER_ERROR = 'The requester no longer has access to sieb.'
 
 /**
- * Fails every queued and running check of a requester in one transaction and deletes the token
- * of the running one, so no later claim mints a token for that user.
+ * Fails every queued and running check of a requester in one transaction and deletes the tokens
+ * of the running ones, so no later claim mints a token for that user.
  * @param {DatabaseSync} db - Open database
  * @param {string} requestedBy - Requester
  * @param {string} error - Error text for humans

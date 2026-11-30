@@ -13,6 +13,7 @@ export interface Heartbeat {
 export interface HeartbeatOptions {
   api: WorkerApi
   checkId: number
+  attempt: number
   phase: CheckPhase
   onAbort: () => void // sieb answered 409 or 404, the check was cancelled, timed out or is gone
   log: (line: string) => void
@@ -37,7 +38,10 @@ export const startHeartbeat = (options: HeartbeatOptions): Heartbeat => {
    */
   const beat = async (): Promise<void> => {
     try {
-      const answer = await options.api.heartbeat(options.checkId, { phase })
+      const answer = await options.api.heartbeat(options.checkId, {
+        phase,
+        attempt: options.attempt,
+      })
 
       if (answer === 'abort' && !stopped && !aborted) {
         aborted = true

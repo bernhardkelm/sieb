@@ -54,7 +54,7 @@ const resume = async ({ app }: ReturnType<typeof setup>): Promise<Response> =>
  * @returns {Promise<number>} - Check id
  */
 const limitNext = async ({ send }: ReturnType<typeof setup>): Promise<number> => {
-  const { checkId } = (await (await send('/worker/claim')).json()) as WorkerClaim
+  const { checkId, attempt } = (await (await send('/worker/claim')).json()) as WorkerClaim
   const answer = await send(`/worker/checks/${checkId}/result`, {
     status: 'limited',
     error: 'limit',
@@ -62,6 +62,7 @@ const limitNext = async ({ send }: ReturnType<typeof setup>): Promise<number> =>
     usage: null,
     reply: null,
     limit: { kind: 'next year limit', resetsAt: 'tomorrow' },
+    attempt,
   })
 
   expect(answer.status).toBe(204)

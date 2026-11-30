@@ -74,7 +74,7 @@ afterEach(() => {
 describe('checksStore lookup', () => {
   it('finds the open check per finding, the latest one for the panel and open or failed for rows', async () => {
     vi.mocked(fetchChecks).mockResolvedValue(
-      buildChecksResponse({ running: RUNNING, queued: [QUEUED], recent: [FAILED] }),
+      buildChecksResponse({ running: [RUNNING], queued: [QUEUED], recent: [FAILED] }),
     )
     const store = useChecksStore()
 
@@ -86,6 +86,29 @@ describe('checksStore lookup', () => {
     expect(store.latestFor(9)?.state).toBe('failed')
     expect(store.rowCheckFor(9)?.id).toBe(1)
     expect(store.rowCheckFor(1)).toBeNull()
+  })
+
+  it('keeps the concurrency, 1 before the first answer', async () => {
+    const store = useChecksStore()
+
+    expect(store.concurrency).toBe(1)
+    vi.mocked(fetchChecks).mockResolvedValue(buildChecksResponse({ concurrency: 3 }))
+    await store.refresh()
+    expect(store.concurrency).toBe(3)
+  })
+
+  it('does not refetch the Inbox for a running check that returned to the queue', async () => {
+    const store = useChecksStore()
+
+    vi.mocked(fetchChecks).mockResolvedValue(buildChecksResponse({ running: [RUNNING] }))
+    await store.refresh()
+    vi.mocked(fetchChecks).mockResolvedValue(
+      buildChecksResponse({ queued: [{ ...RUNNING, state: 'queued', position: 1 }] }),
+    )
+    await store.refresh()
+
+    expect(store.openFor(8)?.state).toBe('queued')
+    expect(fetchInbox).not.toHaveBeenCalled()
   })
 
   it('keeps finished checks off the rows but on the panel', async () => {
@@ -161,7 +184,7 @@ describe('checksStore polling', () => {
 
   it('polls every 5 seconds while a check is queued or running', async () => {
     vi.useFakeTimers()
-    vi.mocked(fetchChecks).mockResolvedValue(buildChecksResponse({ running: RUNNING }))
+    vi.mocked(fetchChecks).mockResolvedValue(buildChecksResponse({ running: [RUNNING] }))
     useChecksStore().startPolling()
     expect(await fetches()).toBe(1)
 

@@ -4,6 +4,7 @@ import { errorMessage } from '#core/errorMessage.ts'
 import { InvalidClaimError } from '#checker/api/parseClaim.ts'
 import type { ClaimPause, WorkerApi } from '#checker/api/workerApi.ts'
 import type { FinishedRun } from '#checker/check/runCheck.ts'
+import { runLogLine } from '#checker/check/runLogLine.ts'
 
 /** Longest wait between claim attempts after repeated failures */
 export const BACKOFF_MAX_MS = 5 * 60_000
@@ -23,6 +24,7 @@ export interface LoopDeps {
   stopSignal: AbortSignal
   sleep: (ms: number, signal: AbortSignal) => Promise<void>
   check: (claim: WorkerClaim) => Promise<FinishedRun>
+  waitForFetcher: () => Promise<void> // until the fetcher is ready or the worker stops
   log: (line: string) => void
 }
 
@@ -38,11 +40,11 @@ export const nextBackoff = (current: number, pollMs: number): number =>
 /**
  * Reports a claim that failed validation as failed, so it does not wait for its timeout.
  * @param {LoopDeps} deps - API and log
- * @param {InvalidClaimError} error - Validation error with the check id
+ * @param {InvalidClaimError} error - Validation error with the check id and attempt
  * @returns {Promise<void>}
  */
 const rejectClaim = async (deps: LoopDeps, error: InvalidClaimError): Promise<void> => {
-  if (error.checkId === null) {
+  if (error.checkId === null || error.attempt === null) {
     return
   }
 
@@ -52,6 +54,7 @@ const rejectClaim = async (deps: LoopDeps, error: InvalidClaimError): Promise<vo
     durationMs: 0,
     usage: null,
     reply: null,
+    attempt: error.attempt,
   }
 
   await deps.api.result(error.checkId, result).catch(() => undefined)
@@ -61,8 +64,9 @@ const rejectClaim = async (deps: LoopDeps, error: InvalidClaimError): Promise<vo
  * Polls sieb for checks and runs them one at a time until the stop signal fires. An empty
  * queue waits one poll interval, a failed claim backs off exponentially. During a pause it keeps
  * polling slowly. A limited check sieb could not be told about backs off as well, sieb then knows
- * no pause and would hand out the next check.
- * @param {LoopDeps} deps - API, poll interval, stop signal, sleep, check runner and log
+ * no pause and would hand out the next check. After a check its fetcher was lost for, it waits for
+ * the fetcher.
+ * @param {LoopDeps} deps - API, poll interval, stop signal, sleep, check runner, fetcher wait and log
  * @returns {Promise<void>} - Resolves once stopped
  */
 export const runWorkerLoop = async (deps: LoopDeps): Promise<void> => {
@@ -77,7 +81,7 @@ export const runWorkerLoop = async (deps: LoopDeps): Promise<void> => {
       claim = await deps.api.claim()
       backoff = 0
     } catch (error) {
-      if (error instanceof InvalidClaimError && error.checkId !== null) {
+      if (error instanceof InvalidClaimError && error.checkId !== null && error.attempt !== null) {
         deps.log(`[sieb-checker] ${error.message}, check ${error.checkId} failed`)
         await rejectClaim(deps, error)
         continue
@@ -111,12 +115,14 @@ export const runWorkerLoop = async (deps: LoopDeps): Promise<void> => {
     deps.log(
       `[sieb-checker] check ${claim.checkId}: ${JSON.stringify(claim.vulnId)} in ${claim.imageRef}`,
     )
-    const { result, delivered } = await deps.check(claim)
+    const run = await deps.check(claim)
+    const { result, delivered } = run
 
-    deps.log(
-      `[sieb-checker] check ${claim.checkId} ${result.status} after ${Math.round(result.durationMs / 1000)} s` +
-        (result.error ? `: ${result.error}` : ''),
-    )
+    deps.log(runLogLine(claim.checkId, run))
+
+    if (run.handBack?.fetcherLost) {
+      await deps.waitForFetcher()
+    }
 
     if (result.status !== 'limited' || delivered) {
       limitBackoff = 0

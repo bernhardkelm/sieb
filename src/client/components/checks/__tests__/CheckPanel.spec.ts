@@ -275,10 +275,37 @@ describe('CheckPanel', () => {
 
   it('returns focus to the link of an open check', async () => {
     const running = buildCheck({ id: 5, state: 'running', phase: 'preparing', position: null })
-    const view = await openPanel(buildCheckDetail({ ...running }), { running })
+    const view = await openPanel(buildCheckDetail({ ...running }), { running: [running] })
 
     await view.get('.check-panel').trigger('keydown', { key: 'Escape' })
     await flushPromises()
     expect(document.activeElement?.getAttribute('data-check-link')).toBe('5')
+  })
+
+  it('follows a running check back into the queue', async () => {
+    const running = buildCheck({ id: 5, state: 'running', phase: 'reporting', position: null })
+    const queued = buildCheck({ id: 5, position: 1, workerReturns: 1 })
+    const ahead = buildCheckDetail({ ...running, finishedAt: null, durationMs: null })
+    const view = await openPanel(ahead, { running: [running] })
+
+    expect(view.get('.check-panel [data-check-state]').text()).toContain('reporting')
+
+    vi.mocked(fetchChecks).mockResolvedValue(buildChecksResponse({ queued: [queued] }))
+    vi.mocked(fetchCheckDetail).mockResolvedValue(
+      buildCheckDetail({ ...queued, finishedAt: null, durationMs: null }),
+    )
+    await useChecksStore().refresh()
+    await flushPromises()
+
+    const panel = view.get('.check-panel')
+
+    expect(panel.get('[data-check-state]').text()).toBe('Queued · #1')
+    expect(panel.get('.check-wait').text()).toBe(
+      'Returned to the queue, worker stopped or lost, once',
+    )
+    expect(panel.text()).toContain('Startednot started')
+    expect(panel.find('[aria-label="Cancel the queued check of CVE-2099-10001"]').exists()).toBe(
+      true,
+    )
   })
 })

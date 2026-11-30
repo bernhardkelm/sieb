@@ -11,11 +11,12 @@ interface DeletedTotalsRow {
   checks: number
   duration_ms: number
   timed_checks: number
+  worker_returns: number
 }
 
 /**
  * Counts the checks per state, sums the run time of the done and failed ones and counts the Claude
- * limits, what the retention deleted included, so the counters only grow. The run time is summed
+ * limits and the worker returns, what the retention deleted included, so the counters only grow. The run time is summed
  * as REAL, no stored value makes the read fail.
  * @param {DatabaseSync} db - Open database
  * @param {boolean | null} workerOnline - Worker presence, null while checks are off
@@ -42,10 +43,12 @@ export const readCheckMetrics = (
          WHERE state IN ${TIMED_CHECK_STATES_SQL})`,
     )
     .get() as { total: number; n: number }
+  const returns = db.prepare('SELECT TOTAL(worker_returns) AS n FROM checks').get() as { n: number }
   const deleted = db
     .prepare(
       `SELECT state, CAST(checks AS REAL) AS checks, CAST(duration_ms AS REAL) AS duration_ms,
-         CAST(timed_checks AS REAL) AS timed_checks FROM deleted_check_totals`,
+         CAST(timed_checks AS REAL) AS timed_checks,
+         CAST(worker_returns AS REAL) AS worker_returns FROM deleted_check_totals`,
     )
     .all() as unknown as DeletedTotalsRow[]
   const deletedOf = new Map(deleted.map((row) => [row.state, row.checks]))
@@ -64,6 +67,7 @@ export const readCheckMetrics = (
       deleted.reduce((sum, row) => sum + row.duration_ms, Number(duration.total)) / 1000,
     durationCount: deleted.reduce((sum, row) => sum + row.timed_checks, Number(duration.n)),
     limitHits: readLimitTotals(db),
+    workerReturns: deleted.reduce((sum, row) => sum + row.worker_returns, Number(returns.n)),
     paused: readPause(db, now) !== null,
     workerOnline,
   }

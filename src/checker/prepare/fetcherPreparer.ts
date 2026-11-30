@@ -4,6 +4,7 @@ import { errorMessage } from '#core/errorMessage.ts'
 import { claimImages } from '#checker/api/claimImages.ts'
 import { CheckFailure } from '#checker/CheckFailure.ts'
 import type { FetcherLink } from '#checker/config/fetcherLink.ts'
+import { FetcherLost } from '#checker/prepare/FetcherLost.ts'
 import { postLocal } from '#checker/prepare/localHttp.ts'
 import { parsePrepareAnswer, parsePrepareError } from '#checker/prepare/parsePrepareAnswer.ts'
 import type { PrepareRequest, WorkspacePreparer } from '#checker/prepare/prepareTypes.ts'
@@ -23,7 +24,7 @@ export const fetcherStatusReason = (status: number): string => {
   }
 
   if (status === 409) {
-    return 'the fetcher is busy with another check'
+    return 'the fetcher is busy or stopping'
   }
 
   return `the fetcher answered ${status}`
@@ -46,7 +47,8 @@ const ensureReadable = async (workspace: string): Promise<void> => {
 }
 
 /**
- * Maps a failed request to the check failure, leaving an abort of the check to its reason.
+ * Maps a failed request: a missed deadline fails the check, a lost connection loses the fetcher, an
+ * abort of the check keeps its error.
  * @param {unknown} error - Request error
  * @param {AbortSignal} checkSignal - Abort signal of the check
  * @param {AbortSignal} timeout - Deadline signal of the request
@@ -57,7 +59,7 @@ const requestFailure = (
   checkSignal: AbortSignal,
   timeout: AbortSignal,
 ): unknown => {
-  if (checkSignal.aborted) {
+  if (checkSignal.aborted || error instanceof CheckFailure) {
     return error
   }
 
@@ -67,7 +69,7 @@ const requestFailure = (
 
   const code = (error as NodeJS.ErrnoException).code
 
-  return new CheckFailure(`the fetcher is unreachable: ${code ?? errorMessage(error)}`)
+  return new FetcherLost(`the fetcher is unreachable: ${code ?? errorMessage(error)}`)
 }
 
 /**
@@ -118,19 +120,23 @@ export const createFetcherPreparer = (
       const failure = parsePrepareError(answer.body)
 
       onPulled(failure.pulled)
-      throw new CheckFailure(failure.error)
+      throw failure.stopped ? new FetcherLost(failure.error) : new CheckFailure(failure.error)
+    }
+
+    if (answer.status === 409) {
+      throw new FetcherLost(fetcherStatusReason(answer.status))
     }
 
     throw new CheckFailure(fetcherStatusReason(answer.status))
   },
-  release: async (checkId) => {
+  release: async (checkId, signal) => {
     try {
       const answer = await postLocal({
         baseUrl: link.url,
         path: '/release',
         secret: link.secret,
         body: { checkId },
-        signal: AbortSignal.timeout(RELEASE_TIMEOUT_MS),
+        signal: AbortSignal.any([AbortSignal.timeout(RELEASE_TIMEOUT_MS), signal]),
       })
 
       if (answer.status !== 204) {

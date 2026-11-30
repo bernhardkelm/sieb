@@ -1,3 +1,4 @@
+import { MAX_CHECK_CONCURRENCY } from '#core/checkLimits.ts'
 import { DAY_MS, MINUTE_MS } from '#core/timeUnits.ts'
 
 /** Claude limit that stopped a check: plan limits, an unnamed usage limit, an API rate limit or an overloaded API */
@@ -49,13 +50,19 @@ export const RESET_MARGIN_MS = 2 * MINUTE_MS
 /** Shortest pause after a limit with a reset time, bounds how often a worker can report one */
 export const MIN_PAUSE_MS = 10 * MINUTE_MS
 
+/** How far past the end of a pause the reset time of another hit may lead for both to be the same limit */
+export const ECHO_SLACK_MS = 2 * MINUTE_MS
+
 /** Pause after a limit without reset time, the next step for every such limit in a row, the last one repeats */
 export const ESTIMATED_PAUSES_MS = [30 * MINUTE_MS, 60 * MINUTE_MS, 120 * MINUTE_MS] as const
 
-/** Newest limits the usage overview reads, 30 days hold fewer unless somebody keeps resuming */
-export const MAX_READ_LIMIT_HITS = 5000
+/** How long after a limit a run that was under way has to go on and end done to show that the limit let it through, a hard one stops a run sooner */
+export const THROUGH_AFTER_HIT_MS = MINUTE_MS
 
-/** Returns that leave a check its place in the queue, later ones put it behind */
+/** Newest limit hits the usage overview reads, 30 days hold fewer unless somebody keeps resuming: at most one per run that may go on at once and pause */
+export const MAX_READ_LIMIT_HITS = 5000 * MAX_CHECK_CONCURRENCY
+
+/** Returns after a limit that leave a check its place in the queue, later ones put it behind */
 export const KEPT_PLACE_RETURNS = 2
 
 /** Returns after which the next limit fails a check, while no other check is stopped by one */
@@ -102,3 +109,11 @@ export const pauseEnd = (resetsAt: string | null, streak: number, now: Date): Da
  */
 export const limitReturnsError = (kind: UsageLimit, returns: number): string =>
   `Stopped by a Claude limit (${LIMIT_NAMES[kind]}) again after ${returns} returns to the queue.`
+
+/**
+ * Returns the error of a check whose worker stopped or was lost too often.
+ * @param {number} returns - Returns to the queue before it
+ * @returns {string} - Error for humans
+ */
+export const workerReturnsError = (returns: number): string =>
+  `The worker stopped or was lost again after ${returns} returns to the queue.`

@@ -107,10 +107,12 @@ describe('usage limit, worker loop against sieb', () => {
           preparer: localPreparer,
           now: () => 0,
           stopSignal: stop.signal,
+          reportEnd: new AbortController().signal,
           log: (line) => logs.push(line),
           resultRetryMs: 1,
         })
       },
+      waitForFetcher: async () => undefined,
       log: (line) => logs.push(line),
     })
 
@@ -163,14 +165,13 @@ describe('usage limit, worker loop against sieb', () => {
   it('backs off when the limit cannot be reported', async () => {
     queueForUser(fixture.context, 'alice', [fixture.findings.nginx, fixture.findings.redis])
     const { sleeps, logs, claudeRuns } = await runLoop(
-      [limited("You've hit your limit"), limited("You've hit your limit")],
-      { maxSleeps: 12, refuseResults: true },
+      Array.from({ length: 3 }, () => limited("You've hit your limit")),
+      { maxSleeps: 11, refuseResults: true },
     )
 
-    // the first check stays running at sieb until it loses its worker, then the second one starts
-    expect(sleeps[0]).toBe(60_000)
-    expect(sleeps).toContain(120_000)
-    expect(claudeRuns).toHaveLength(2)
+    // the first check stays running at sieb until it loses its worker, then it runs again
+    expect(sleeps.filter((ms) => ms !== 10_000)).toEqual([60_000, 120_000, 240_000])
+    expect(claudeRuns).toHaveLength(3)
     expect(logs).toContainEqual(expect.stringContaining('was not reported, next claim in 60 s'))
   })
 })

@@ -10,7 +10,14 @@ import { createWorkerApp, MAX_WORKER_BODY_BYTES } from '#server/http/workerApp.t
 
 const SECRET = 'worker-secret-0123456789abcdefghijklmnop'
 const AUTH = { Authorization: `Bearer ${SECRET}`, 'Content-Type': 'application/json' }
-const RESULT = { status: 'done', error: null, durationMs: 1000, usage: null, reply: 'Done.' }
+const RESULT = {
+  status: 'done',
+  error: null,
+  durationMs: 1000,
+  usage: null,
+  reply: 'Done.',
+  attempt: 1,
+}
 
 /**
  * Creates the worker app and the main app over one check fixture.
@@ -105,10 +112,11 @@ describe('worker routes', () => {
 
     const beat = `/worker/checks/${claim.checkId}/heartbeat`
 
-    expect((await post(worker, beat, { phase: 'investigating' })).status).toBe(204)
-    expect((await post(worker, beat, { phase: 'sleeping' })).status).toBe(400)
+    expect((await post(worker, beat, { phase: 'investigating', attempt: 1 })).status).toBe(204)
+    expect((await post(worker, beat, { phase: 'sleeping', attempt: 1 })).status).toBe(400)
+    expect((await post(worker, beat, { phase: 'investigating' })).status).toBe(400)
     expect((await post(worker, `/worker/checks/${claim.checkId}/result`, RESULT)).status).toBe(204)
-    expect((await post(worker, beat, { phase: 'reporting' })).status).toBe(409)
+    expect((await post(worker, beat, { phase: 'reporting', attempt: 1 })).status).toBe(409)
     expect((await post(worker, `/worker/checks/${claim.checkId}/result`, RESULT)).status).toBe(409)
     expect((await post(worker, '/worker/checks/9999/result', RESULT)).status).toBe(404)
   })
@@ -125,9 +133,36 @@ describe('worker routes', () => {
 
     expect(cancel.status).toBe(204)
     expect(
-      (await post(worker, `/worker/checks/${claim.checkId}/heartbeat`, { phase: 'reporting' }))
-        .status,
+      (
+        await post(worker, `/worker/checks/${claim.checkId}/heartbeat`, {
+          phase: 'reporting',
+          attempt: claim.attempt,
+        })
+      ).status,
     ).toBe(409)
+  })
+
+  it('answers 409 to an earlier run of a check that runs again', async () => {
+    const { worker, context, findings } = setup()
+
+    queueForUser(context, 'alice', [findings.nginx])
+    const old = (await (await post(worker, '/worker/claim')).json()) as WorkerClaim
+    const path = `/worker/checks/${old.checkId}`
+
+    expect((await post(worker, `${path}/result`, { ...RESULT, status: 'released' })).status).toBe(
+      204,
+    )
+    const claim = (await (await post(worker, '/worker/claim')).json()) as WorkerClaim
+
+    expect(claim).toMatchObject({ checkId: old.checkId, attempt: 2 })
+    expect(
+      (await post(worker, `${path}/heartbeat`, { phase: 'reporting', attempt: 1 })).status,
+    ).toBe(409)
+    expect((await post(worker, `${path}/result`, { ...RESULT, attempt: 1 })).status).toBe(409)
+    expect(
+      (await post(worker, `${path}/heartbeat`, { phase: 'reporting', attempt: 2 })).status,
+    ).toBe(204)
+    expect((await post(worker, `${path}/result`, { ...RESULT, attempt: 2 })).status).toBe(204)
   })
 
   it('validates result bodies and caps their size', async () => {
@@ -140,10 +175,12 @@ describe('worker routes', () => {
     expect((await post(worker, path, { ...RESULT, status: 'maybe' })).status).toBe(400)
     expect((await post(worker, path, { ...RESULT, durationMs: -1 })).status).toBe(400)
     expect((await post(worker, path, { ...RESULT, usage: { turns: 1 } })).status).toBe(400)
+    expect((await post(worker, path, { ...RESULT, attempt: '1' })).status).toBe(400)
     expect((await post(worker, path, [RESULT])).status).toBe(400)
     expect(
       (await post(worker, path, { ...RESULT, reply: 'x'.repeat(MAX_WORKER_BODY_BYTES) })).status,
     ).toBe(413)
+    expect((await post(worker, path, { ...RESULT, attempt: 2 })).status).toBe(409)
     expect((await post(worker, path, { ...RESULT, reply: 'y'.repeat(9000) })).status).toBe(204)
   })
 })

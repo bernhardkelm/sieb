@@ -59,6 +59,9 @@ describe('migration 23', () => {
         run_settings: null,
         host_list_hash: null,
         limit_returns: 0,
+        attempt: 0,
+        worker_returns: 0,
+        returned_token_id: null,
         tier: null,
         escalated_from: null,
         escalated_proposal_id: null,
@@ -85,6 +88,8 @@ describe('migration 23', () => {
       readClaimSettings(db, { kev: true, severity: 'Critical', exposure: 'public' }, PLAIN)
         .settings,
     ).toEqual({ model: null, effort: null, webHosts: null })
+
+    runMigrations(db)
     expect(getCheck(db, 7)).toMatchObject({ settings: null, hostListHash: null })
     expect(readCheckDetail(db, 6)?.settings).toBeNull()
   })

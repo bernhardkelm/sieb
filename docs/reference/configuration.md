@@ -112,6 +112,7 @@ Off by default. Setup is in [Set it up](../auto-check.md#set-it-up).
 | `SIEB_WORKER_SECRET` | unset | Required when on: bearer secret of the worker, at least 32 characters without whitespace. sieb has no `_FILE` variant |
 | `SIEB_CHECK_TIMEOUT_SECONDS` | `1200` | Time limit of one check, 1 to 14400. sieb fails a check one minute after it, the check's token expires ten minutes after it |
 | `SIEB_CHECK_MAX_TURNS` | `60` | Turn limit the worker hands to Claude Code, 1 to 500 |
+| `SIEB_CHECK_CONCURRENCY` | `1` | Checks that run at once, 1 to 8. Match it to the number of worker pods, see [How many workers](../auto-check.md#how-many-workers) |
 | `SIEB_CHECK_RETENTION_DAYS` | `180` | Days an ended check and a recorded Claude limit are kept, 30 to 3650, since the usage overview covers 30 days. Applies while `SIEB_CHECKS_ENABLED` is off as well, see [How long checks are kept](../auto-check.md#how-long-checks-are-kept) |
 
 ### Private access
@@ -177,7 +178,7 @@ in the fetcher, must be one line of printable characters without spaces, at most
 | `ANTHROPIC_API_KEY`, `ANTHROPIC_API_KEY_FILE` | one credential required | Claude Console API key |
 | `CLAUDE_CODE_OAUTH_TOKEN`, `CLAUDE_CODE_OAUTH_TOKEN_FILE` | one credential required | Subscription token from `claude setup-token`, for your own use only |
 | `SIEB_CHECKER_WORKDIR` | `/work` | Directory of the check workspaces. With the fetcher it holds only Claude's home and the check's settings |
-| `SIEB_CHECKER_POLL_SECONDS` | `10` | Wait between claims while the queue is empty, 1 to 60 |
+| `SIEB_CHECKER_POLL_SECONDS` | `10` | Wait between claims while there is nothing to claim, 1 to 60 |
 | `SIEB_CHECKER_IMAGE_MAX_BYTES` | `4294967296` (4 GiB) | Cap on the uncompressed filesystems of all images of one check. With the fetcher it takes effect there |
 | `SIEB_CHECKER_PLATFORM` | `linux/amd64` | Platform exported from multi-platform images, `os/arch` or `os/arch/variant` |
 | `SIEB_CHECKER_MODEL` | account default | Model alias or id passed as `--model`, such as `opus`. Applies only when the [settings page](../auto-check.md#settings) leaves the model open for the tier of the check and as Default. Default is initially `opus` and wins over this variable until somebody clears it there. Up to 64 lower-case letters, digits, `.`, `-` and `[]` |

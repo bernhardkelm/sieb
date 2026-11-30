@@ -19,10 +19,14 @@ import { createApp } from '#server/http/createApp.ts'
 /**
  * Creates the main app with Auto-check on over a check fixture.
  * @param {Partial<AppDeps>} overrides - Dependencies to replace
+ * @param {Parameters<typeof checkFixture>[0]} settings - Check settings to replace
  * @returns {ReturnType<typeof checkFixture> & { app: ReturnType<typeof createApp> }} - Fixture and app
  */
-const setup = (overrides: Partial<AppDeps> = {}) => {
-  const fixture = checkFixture()
+const setup = (
+  overrides: Partial<AppDeps> = {},
+  settings: Parameters<typeof checkFixture>[0] = {},
+) => {
+  const fixture = checkFixture(settings)
   const app = createApp(
     testAppDeps({
       db: fixture.db,
@@ -47,7 +51,10 @@ describe('GET /api/checks', () => {
 
     expect(response.headers.get('cache-control')).toBe('no-store')
     expect(body).toMatchObject({ enabled: true, workerOnline: false, recent: [] })
-    expect(body.running).toMatchObject({ id, state: 'running', phase: 'preparing', position: null })
+    expect(body.concurrency).toBe(1)
+    expect(body.running).toMatchObject([
+      { id, state: 'running', phase: 'preparing', position: null, workerReturns: 0 },
+    ])
     expect(body.queued.map((check) => [check.findingId, check.position])).toEqual([
       [findings.redis, 1],
     ])
@@ -56,15 +63,30 @@ describe('GET /api/checks', () => {
       status: 'done',
       error: null,
       durationMs: 5,
+      attempt: 1,
       usage: null,
       reply: null,
     })
 
     const after = (await requestJson<ChecksResponse>(app, '/api/checks')).body
 
-    expect(after.running).toBeNull()
+    expect(after.running).toEqual([])
     expect(after.recent.map((check) => [check.id, check.state, check.phase])).toEqual([
       [id, 'done', null],
+    ])
+  })
+
+  it('answers every running check and how many may run at once', async () => {
+    const { app, context, findings } = setup({}, { concurrency: 2 })
+
+    await requestJson(app, '/api/checks', 'POST', { findingIds: [findings.nginx, findings.redis] })
+    const ids = [claimForWorker(context)?.checkId, claimForWorker(context)?.checkId]
+    const { body } = await requestJson<ChecksResponse>(app, '/api/checks')
+
+    expect(body).toMatchObject({ concurrency: 2, queued: [] })
+    expect(body.running.map((check) => [check.id, check.findingId, check.position])).toEqual([
+      [ids[0], findings.nginx, null],
+      [ids[1], findings.redis, null],
     ])
   })
 
@@ -80,6 +102,7 @@ describe('GET /api/checks', () => {
         status: 'done',
         error: null,
         durationMs: 1,
+        attempt: 1,
         usage: null,
         reply: null,
       })
@@ -178,6 +201,7 @@ describe('GET /api/checks/:id', () => {
       status: 'done',
       error: null,
       durationMs: 5,
+      attempt: 1,
       usage: null,
       reply: '<b>not affected</b>',
     })
@@ -285,7 +309,8 @@ describe('Auto-check switched off', () => {
       enabled: false,
       workerOnline: false,
       pause: null,
-      running: null,
+      concurrency: 1,
+      running: [],
       queued: [],
       recent: [],
       retentionDays: null,

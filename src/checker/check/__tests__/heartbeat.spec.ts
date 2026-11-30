@@ -29,6 +29,7 @@ describe('startHeartbeat', () => {
     const heartbeat = startHeartbeat({
       api,
       checkId: 7,
+      attempt: 2,
       phase: 'preparing',
       onAbort: vi.fn<() => void>(),
       log: vi.fn<(line: string) => void>(),
@@ -40,9 +41,9 @@ describe('startHeartbeat', () => {
     await vi.advanceTimersByTimeAsync(60_000)
 
     expect(vi.mocked(api.heartbeat).mock.calls).toEqual([
-      [7, { phase: 'preparing' }],
-      [7, { phase: 'investigating' }],
-      [7, { phase: 'investigating' }],
+      [7, { phase: 'preparing', attempt: 2 }],
+      [7, { phase: 'investigating', attempt: 2 }],
+      [7, { phase: 'investigating', attempt: 2 }],
     ])
   })
 
@@ -51,6 +52,7 @@ describe('startHeartbeat', () => {
     const heartbeat = startHeartbeat({
       api: fakeApi(async () => 'abort'),
       checkId: 7,
+      attempt: 2,
       phase: 'investigating',
       onAbort,
       log: vi.fn<(line: string) => void>(),
@@ -70,6 +72,7 @@ describe('startHeartbeat', () => {
     const heartbeat = startHeartbeat({
       api,
       checkId: 7,
+      attempt: 2,
       phase: 'preparing',
       onAbort: vi.fn<() => void>(),
       log,

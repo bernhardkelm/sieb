@@ -351,11 +351,13 @@ The second catches a queue that does not move, for example a worker that polls b
     severity: warning
 ```
 
-Neither fires while sieb itself is not scraped; [SiebDown](#siebdown) covers that. The worker runs
-one check at a time, so a long queue alone does not fire `SiebChecksStuck` as long as a check is
-running. A queue that waits for a [Claude limit](auto-check.md#claude-limits) does not fire it either.
+Neither fires while sieb itself is not scraped; [SiebDown](#siebdown) covers that. A long
+queue alone does not fire `SiebChecksStuck` as long as at least one check is running. A queue that waits for a [Claude limit](auto-check.md#claude-limits) does not fire it either.
 
-Three queries help with reports. The average run time over a week:
+`SiebCheckWorkerOffline` fires when no worker reaches sieb. With several workers, one that is gone shows
+in the replicas of its Deployment instead.
+
+Four queries help with reports. The average run time over a week:
 
 ```promql
 increase(sieb_check_duration_seconds_sum[7d]) / increase(sieb_check_duration_seconds_count[7d])
@@ -371,6 +373,14 @@ The Claude limits of a week that stopped a check, by limit:
 
 ```promql
 increase(sieb_check_limit_hits_total[7d])
+```
+
+The checks of a week a [stopped or lost worker](auto-check.md#when-a-worker-stops) returned to the queue.
+Rollouts of the worker raise it too, so it makes no alert. A check that keeps losing its worker ends as a
+failed one:
+
+```promql
+increase(sieb_check_worker_returns_total[7d])
 ```
 
 ## See also

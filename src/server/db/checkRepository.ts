@@ -1,6 +1,5 @@
 import type { DatabaseSync } from 'node:sqlite'
 
-import type { CheckPhase } from '#core/check.ts'
 import { queueOrderSql } from '#server/db/queueOrder.ts'
 import { toStoredCheck, type CheckRow, type StoredCheck } from '#server/db/checkRows.ts'
 
@@ -17,7 +16,7 @@ export const getCheck = (db: DatabaseSync, id: number): StoredCheck | null => {
 }
 
 /**
- * Lists the open checks, the running one first, then the queue in claim order.
+ * Lists the open checks, the running ones first, then the queue in claim order.
  * @param {DatabaseSync} db - Open database
  * @returns {StoredCheck[]} - Running and queued checks
  */
@@ -41,6 +40,14 @@ export const countOpenChecks = (db: DatabaseSync): number =>
     db.prepare(`SELECT COUNT(*) AS n FROM checks WHERE state IN ('queued', 'running')`).get()?.n ??
       0,
   )
+
+/**
+ * Counts the running checks.
+ * @param {DatabaseSync} db - Open database
+ * @returns {number} - Running checks
+ */
+export const countRunningChecks = (db: DatabaseSync): number =>
+  Number(db.prepare(`SELECT COUNT(*) AS n FROM checks WHERE state = 'running'`).get()?.n ?? 0)
 
 /**
  * Lists the queued and running checks of a requester.
@@ -117,21 +124,3 @@ export const insertCheck = (db: DatabaseSync, check: NewCheck, now: Date): Store
 
   return stored
 }
-
-/**
- * Records a heartbeat of a running check.
- * @param {DatabaseSync} db - Open database
- * @param {number} id - Check id
- * @param {CheckPhase} phase - Current phase
- * @param {Date} now - Heartbeat time
- * @returns {boolean} - True when the check was running
- */
-export const touchRunningCheck = (
-  db: DatabaseSync,
-  id: number,
-  phase: CheckPhase,
-  now: Date,
-): boolean =>
-  db
-    .prepare(`UPDATE checks SET phase = ?, heartbeat_at = ? WHERE id = ? AND state = 'running'`)
-    .run(phase, now.toISOString(), id).changes > 0

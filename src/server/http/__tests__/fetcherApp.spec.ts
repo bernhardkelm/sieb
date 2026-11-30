@@ -326,7 +326,14 @@ describe('result with source', () => {
       }),
     )
     const { checkId } = await claimOf(fixture, fixture.findings.own)
-    const result = { status: 'done', error: null, durationMs: 1, usage: null, reply: 'Done.' }
+    const result = {
+      status: 'done',
+      error: null,
+      durationMs: 1,
+      usage: null,
+      reply: 'Done.',
+      attempt: 1,
+    }
     const path = `/worker/checks/${checkId}/result`
 
     expect(
@@ -381,6 +388,7 @@ describe('result with source', () => {
       durationMs: 1,
       usage: null,
       reply: null,
+      attempt: 1,
     })
 
     expect((await requestJson<CheckDetail>(main, `/api/checks/${checkId}`)).body.source).toBeNull()

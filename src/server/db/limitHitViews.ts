@@ -13,7 +13,7 @@ interface LimitHitRow {
 }
 
 /**
- * Lists the newest limits recorded since a time.
+ * Lists the newest limits recorded since a time, a limit that stopped several runs once.
  * @param {DatabaseSync} db - Open database
  * @param {Date} since - Earliest hit
  * @param {number} limit - Most hits returned
@@ -28,7 +28,8 @@ export const listLimitHits = (
     db
       .prepare(
         `SELECT limit_kind, hit_at, resets_at, paused_until, resumed_at, resumed_by
-         FROM check_limit_hits WHERE hit_at >= ? ORDER BY hit_at DESC, id DESC LIMIT ?`,
+         FROM check_limit_hits WHERE hit_at >= ? AND echo = 0
+         ORDER BY hit_at DESC, id DESC LIMIT ?`,
       )
       .all(since.toISOString(), limit) as unknown as LimitHitRow[]
   )

@@ -169,7 +169,14 @@ describe('worker result source validation', () => {
   it('takes refKind and ref and refuses a ref that does not fit its kind', async () => {
     const check = await claimed({ imageRef: 'ghcr.io/acme/shop' })
     const path = `/worker/checks/${check.checkId}/result`
-    const result = { status: 'done', error: null, durationMs: 1, usage: null, reply: 'Done.' }
+    const result = {
+      status: 'done',
+      error: null,
+      durationMs: 1,
+      usage: null,
+      reply: 'Done.',
+      attempt: 1,
+    }
     const base = { repoUrl: 'https://github.com/acme/shop.git', revision: COMMIT, fromLabel: false }
     const status = async (source: Record<string, unknown>): Promise<number> =>
       (await post(check.worker, path, WORKER, { ...result, source })).status

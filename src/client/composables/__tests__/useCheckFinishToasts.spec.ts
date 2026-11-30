@@ -75,7 +75,7 @@ describe('useCheckFinishToasts', () => {
     useMeStore().username = 'alice'
     await poll(
       buildChecksResponse({
-        running: RUNNING,
+        running: [RUNNING],
         queued: [QUEUED],
         recent: [buildCheck({ id: 9, state: 'failed', position: null, error: 'old' })],
       }),
@@ -84,7 +84,7 @@ describe('useCheckFinishToasts', () => {
 
     await poll(
       buildChecksResponse({
-        running: { ...QUEUED, state: 'running', position: null },
+        running: [{ ...QUEUED, state: 'running', position: null }],
         recent: [{ ...RUNNING, state: 'done', proposalId: 12 }],
       }),
     )
@@ -113,7 +113,7 @@ describe('useCheckFinishToasts', () => {
 
     useMeStore().username = 'alice'
     await poll(
-      buildChecksResponse({ running: RUNNING, queued: [{ ...QUEUED, requestedBy: 'bob' }] }),
+      buildChecksResponse({ running: [RUNNING], queued: [{ ...QUEUED, requestedBy: 'bob' }] }),
     )
     await poll(
       buildChecksResponse({
@@ -129,6 +129,24 @@ describe('useCheckFinishToasts', () => {
       'Auto-check done: CVE-2099-10001 · nginx',
       'Checked, no proposal',
     )
+    wrapper.unmount()
+  })
+
+  it('shows no toast for a running check that returns to the queue', async () => {
+    const { wrapper } = await mountOnAppRoutes(Host)
+
+    useMeStore().username = 'alice'
+    await poll(buildChecksResponse({ concurrency: 2, running: [RUNNING] }))
+    await poll(
+      buildChecksResponse({
+        concurrency: 2,
+        queued: [{ ...RUNNING, state: 'queued', position: 1, workerReturns: 1 }],
+      }),
+    )
+
+    expect(notifyError).not.toHaveBeenCalled()
+    expect(notifySuccess).not.toHaveBeenCalled()
+    expect(notifyWithAction).not.toHaveBeenCalled()
     wrapper.unmount()
   })
 })

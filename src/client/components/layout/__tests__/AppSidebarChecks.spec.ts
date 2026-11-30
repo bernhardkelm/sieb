@@ -73,7 +73,7 @@ describe('AppSidebar checks', () => {
   it('lists Checks on key 6 with the open checks as a badge while Auto-check is on', async () => {
     vi.mocked(fetchChecks).mockResolvedValue(
       buildChecksResponse({
-        running: buildCheck({ id: 1, state: 'running', position: null }),
+        running: [buildCheck({ id: 1, state: 'running', position: null })],
         queued: [buildCheck({ id: 2, findingId: 2 }), buildCheck({ id: 3, findingId: 3 })],
       }),
     )

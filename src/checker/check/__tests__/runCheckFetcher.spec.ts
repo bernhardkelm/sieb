@@ -87,6 +87,7 @@ describe('runCheck with the fetcher', () => {
       preparer,
       now: () => performance.now(),
       stopSignal: new AbortController().signal,
+      reportEnd: new AbortController().signal,
       log: () => undefined,
       resultRetryMs: 1,
     })
@@ -139,7 +140,7 @@ describe('runCheck with the fetcher', () => {
       source: null,
       pulledDigest: PULLED.digest,
     })
-    expect(release).toHaveBeenCalledWith(7)
+    expect(release).toHaveBeenCalledWith(7, expect.any(AbortSignal))
   })
 
   it('names the missing fetcher when a single container pull needs a credential', async () => {

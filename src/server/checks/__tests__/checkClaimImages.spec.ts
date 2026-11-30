@@ -14,6 +14,7 @@ const RESULT: WorkerResult = {
   status: 'done',
   error: null,
   durationMs: 1,
+  attempt: 1,
   usage: null,
   reply: null,
 }

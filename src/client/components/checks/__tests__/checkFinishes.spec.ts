@@ -32,7 +32,7 @@ describe('createCheckFinishTracker', () => {
   it("reports the user's checks that left open for done or failed, once each", () => {
     const tracker = createCheckFinishTracker()
 
-    tracker.next(buildChecksResponse({ running: RUNNING, queued: [QUEUED, OTHERS] }), 'alice')
+    tracker.next(buildChecksResponse({ running: [RUNNING], queued: [QUEUED, OTHERS] }), 'alice')
 
     const next = buildChecksResponse({
       recent: [ended(OTHERS, 'done'), ended(QUEUED, 'cancelled'), ended(RUNNING, 'failed')],
@@ -44,10 +44,38 @@ describe('createCheckFinishTracker', () => {
     expect(tracker.next(next, 'alice')).toEqual([])
   })
 
+  it('reports every one of several that ran at once, and each on its own', () => {
+    const tracker = createCheckFinishTracker()
+    const second = { ...QUEUED, state: 'running' as const, position: null }
+
+    tracker.next(buildChecksResponse({ concurrency: 2, running: [RUNNING, second] }), 'alice')
+
+    const first = buildChecksResponse({ running: [second], recent: [ended(RUNNING, 'done')] })
+    const both = buildChecksResponse({ recent: [ended(second, 'failed'), ended(RUNNING, 'done')] })
+
+    expect(tracker.next(first, 'alice').map((check) => check.id)).toEqual([1])
+    expect(tracker.next(both, 'alice').map((check) => check.id)).toEqual([2])
+  })
+
+  it('stays silent on a running check that returned to the queue until it ends', () => {
+    const tracker = createCheckFinishTracker()
+    const returned = buildCheck({ ...RUNNING, state: 'queued', position: 1, workerReturns: 1 })
+
+    tracker.next(buildChecksResponse({ running: [RUNNING] }), 'alice')
+
+    expect(tracker.next(buildChecksResponse({ queued: [returned] }), 'alice')).toEqual([])
+    expect(tracker.next(buildChecksResponse({ running: [RUNNING] }), 'alice')).toEqual([])
+    expect(
+      tracker
+        .next(buildChecksResponse({ recent: [ended(RUNNING, 'done')] }), 'alice')
+        .map((check) => check.id),
+    ).toEqual([1])
+  })
+
   it('reports nothing without a known user', () => {
     const tracker = createCheckFinishTracker()
 
-    tracker.next(buildChecksResponse({ running: RUNNING }), null)
+    tracker.next(buildChecksResponse({ running: [RUNNING] }), null)
 
     expect(tracker.next(buildChecksResponse({ recent: [ended(RUNNING, 'done')] }), null)).toEqual(
       [],
@@ -77,7 +105,7 @@ describe('createCheckFinishTracker', () => {
     it('stays silent on the first run and announces the second', () => {
       expect(
         announced(
-          { running: RUNNING },
+          { running: [RUNNING] },
           { queued: [SECOND], recent: [FIRST] },
           { recent: [ended(SECOND, 'done'), FIRST] },
           { recent: [ended(SECOND, 'done'), FIRST] },
@@ -86,9 +114,9 @@ describe('createCheckFinishTracker', () => {
     })
 
     it('announces the second even when both ended between two answers', () => {
-      expect(announced({ running: RUNNING }, { recent: [ended(SECOND, 'failed'), FIRST] })).toEqual(
-        [[], [5]],
-      )
+      expect(
+        announced({ running: [RUNNING] }, { recent: [ended(SECOND, 'failed'), FIRST] }),
+      ).toEqual([[], [5]])
     })
 
     it('announces a cancelled one while the first proposal is open, and only then', () => {

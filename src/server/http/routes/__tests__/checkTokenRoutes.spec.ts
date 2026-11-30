@@ -115,4 +115,25 @@ describe('token ids after a check', () => {
 
     expect(next.ok && next.token.id).toBe(tokenId + 1)
   })
+
+  it('hands out an id above the returned token of a check that runs again or ended', () => {
+    const { db, tokenId, checkId } = runningCheck()
+
+    db.prepare('DELETE FROM api_tokens').run()
+    db.prepare(
+      `UPDATE checks SET state = 'queued', phase = NULL, started_at = NULL, heartbeat_at = NULL,
+         token_id = NULL, returned_token_id = ? WHERE id = ?`,
+    ).run(tokenId + 4, checkId)
+
+    const first = userToken(db, 1)
+
+    expect(first.ok && first.token.id).toBe(tokenId + 5)
+
+    db.prepare('DELETE FROM api_tokens').run()
+    db.prepare(`UPDATE checks SET state = 'cancelled', finished_at = 't' WHERE id = ?`).run(checkId)
+
+    const second = userToken(db, 2)
+
+    expect(second.ok && second.token.id).toBe(tokenId + 5)
+  })
 })

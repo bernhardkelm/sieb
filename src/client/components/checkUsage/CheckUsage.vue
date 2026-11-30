@@ -40,10 +40,10 @@ onBeforeUnmount(() => {
         <UsageWindowTable :windows="usage.overview.windows" />
         <LimitFacts :signal="usage.overview.limits" />
         <p class="note">
-          Checks of all users. Runs a limit stopped count as usage, not as checks. The cost is an
-          API-equivalent estimate: billed as such with an API key, counted against plan limits with
-          a subscription. Other use of the subscription is not in here, the usage page of Claude
-          shows the exact share.
+          Checks of all users. Cancelled checks and runs a limit stopped count as usage, not as
+          checks. The cost is an API-equivalent estimate: billed as such with an API key, counted
+          against plan limits with a subscription. Other use of the subscription is not in here, the
+          usage page of Claude shows the exact share.
         </p>
       </template>
     </div>

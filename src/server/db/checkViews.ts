@@ -7,7 +7,7 @@ import { queueOrderSql } from '#server/db/queueOrder.ts'
 import { SELECT_CHECK_VIEW, toCheckView, type CheckViewRow } from '#server/db/checkViewRows.ts'
 
 /**
- * Lists the open checks, the running one first, then the queue in claim order with positions.
+ * Lists the open checks, the running ones first, then the queue in claim order with positions.
  * @param {DatabaseSync} db - Open database
  * @returns {CheckView[]} - Running and queued checks
  */

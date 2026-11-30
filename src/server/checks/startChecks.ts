@@ -3,14 +3,15 @@ import { serve } from '@hono/node-server'
 
 import type { Clock } from '#core/clock.ts'
 import { createCheckContext, type CheckContext } from '#server/checks/checkContext.ts'
-import { expireAndLog } from '#server/checks/readChecks.ts'
+import { expireAndLog } from '#server/checks/expireAndLog.ts'
 import type { ServerConfig } from '#server/config.ts'
 import type { CredentialVault } from '#server/credentials/credentialVault.ts'
+import { touchRunningChecks } from '#server/db/checkHeartbeats.ts'
 import { createWorkerApp } from '#server/http/workerApp.ts'
 import { errorText } from '#server/logSafe.ts'
 import type { PullProber } from '#server/visibility/pullProber.ts'
 
-/** Interval of the timeout sweep, so a lost worker's token is revoked without any request */
+/** Interval of the timeout sweep, so a lost worker's check goes on without any request */
 export const EXPIRY_INTERVAL_MS = 30 * 1000
 
 export interface RunningChecks {
@@ -21,7 +22,8 @@ export interface RunningChecks {
 /**
  * Starts Auto-check when SIEB_CHECKS_ENABLED is on: the shared check context, the worker
  * listener on SIEB_WORKER_PORT with the fetcher routes behind SIEB_FETCHER_SECRET, and the
- * timeout sweep.
+ * timeout sweep. Running checks within their total time count as just seen, so their workers have
+ * HEARTBEAT_STALE_MS to reach sieb again after an outage of it.
  * @param {{ config: ServerConfig; db: DatabaseSync; clock: Clock; vault: CredentialVault | null; pullProber?: PullProber | null }} deps - Configuration, database, clock, credential vault and pull prober
  * @returns {RunningChecks | null} - Context and stop function, null while checks are off
  */
@@ -53,6 +55,9 @@ export const startChecks = ({
     vault,
     pullProber,
   })
+
+  touchRunningChecks(db, context.timeoutSeconds, clock())
+
   const server = serve(
     {
       fetch: createWorkerApp({

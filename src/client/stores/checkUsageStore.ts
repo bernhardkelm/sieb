@@ -13,7 +13,8 @@ import { createHold } from '@/stores/hold'
 export const CHECK_USAGE_MAX_AGE_MS = 10 * MINUTE_MS
 
 /**
- * Names what the overview depends on in a checks answer: the check that ended last and the pause.
+ * Names what the overview depends on in a checks answer: the check that ended last, the pause, and
+ * the returns after a limit of the open checks, which also count a limit that started no pause.
  * @param {ChecksResponse | null} response - Checks answer
  * @returns {string | null} - Mark that moves with an ended check, a recorded limit or a changed pause, null before the first answer
  */
@@ -23,9 +24,10 @@ export const usageMark = (response: ChecksResponse | null): string | null => {
   }
 
   const [ended] = response.recent
-  const { pause } = response
+  const { pause, running, queued } = response
+  const returns = [...running, ...queued].reduce((sum, check) => sum + check.limitReturns, 0)
 
-  return [ended?.id, ended?.finishedAt, pause?.since, pause?.until].join('|')
+  return [ended?.id, ended?.finishedAt, pause?.since, pause?.until, returns].join('|')
 }
 
 /**

@@ -86,7 +86,6 @@ describe('readUsage by tier', () => {
     ).toEqual([
       ['high', 1, 1],
       [ESCALATION_KEY, 0, 1],
-      [null, 1, 0],
     ])
   })
 })

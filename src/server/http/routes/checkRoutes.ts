@@ -25,7 +25,7 @@ import { readValidBody } from '#server/http/requestBody.ts'
 import { notFound, validationFailed } from '#server/http/responses.ts'
 
 /**
- * Creates the Auto-check routes of the UI: GET / answers the running check, the queue and the
+ * Creates the Auto-check routes of the UI: GET / answers the running checks, the queue and the
  * newest ended checks, GET /history pages through all ended checks, GET /usage answers the usage
  * overview with calendar days of ?timeZone=, GET /:id answers everything stored about one check,
  * POST / probes the own images without a fresh pull probe, then queues checks of findings (force

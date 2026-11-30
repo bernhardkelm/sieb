@@ -2,12 +2,12 @@
 import type { CheckView } from '#core/check.ts'
 import CheckFinding from '@/components/checks/CheckFinding.vue'
 import CheckLink from '@/components/checks/CheckLink.vue'
+import CheckReturns from '@/components/checks/CheckReturns.vue'
 import QueueEstimate from '@/components/checks/QueueEstimate.vue'
 import BaseButton from '@/components/common/BaseButton.vue'
-import HintTooltip from '@/components/common/HintTooltip.vue'
 import RelativeTime from '@/components/common/RelativeTime.vue'
 import SectionHeading from '@/components/common/SectionHeading.vue'
-import { limitReturnsText } from '@/format/checkPauseText'
+import { cancelCheckLabel } from '@/format/cancelCheckLabel'
 
 defineProps<{
   /** Queued checks in queue order */
@@ -27,13 +27,7 @@ defineEmits<{ cancel: [check: CheckView] }>()
         <CheckFinding :check="check" />
         <CheckLink :check-id="check.id" :vuln-id="check.vulnId" />
         <span class="meta">
-          <template v-if="check.limitReturns > 0">
-            <HintTooltip :text="`${limitReturnsText(check.limitReturns)}`">
-              <span aria-hidden="true">returned {{ check.limitReturns }}×</span>
-            </HintTooltip>
-            <span class="visually-hidden">{{ limitReturnsText(check.limitReturns) }}</span>
-            ·
-          </template>
+          <CheckReturns :check="check" />
           <template v-if="check.escalates"
             >escalated from #{{ check.escalates.checkId }} ·
           </template>
@@ -41,7 +35,7 @@ defineEmits<{ cancel: [check: CheckView] }>()
         </span>
         <BaseButton
           class="push"
-          :aria-label="`Cancel the queued check of ${check.vulnId}`"
+          :aria-label="cancelCheckLabel(check)"
           @click="$emit('cancel', check)"
         >
           Cancel

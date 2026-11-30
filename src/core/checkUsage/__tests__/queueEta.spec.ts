@@ -26,13 +26,15 @@ const pauseFor = (ms: number): CheckPause => ({
 })
 
 /**
- * Builds the input of 10 open checks of 10 minutes each, without measurement and pause.
+ * Builds the input of 10 queued checks of 10 minutes each, one at a time, without measurement and pause.
  * @param {Partial<QueueEtaInput>} overrides - Fields to set
  * @returns {QueueEtaInput} - Input
  */
 const input = (overrides: Partial<QueueEtaInput> = {}): QueueEtaInput => ({
   now: NOW,
-  openChecks: 10,
+  running: [],
+  queued: 10,
+  concurrency: 1,
   averageDurationMs: 10 * MINUTE_MS,
   pause: null,
   capacity: null,
@@ -54,7 +56,7 @@ describe('estimateQueue', () => {
   })
 
   it('is nothing without open checks or a known duration', () => {
-    expect(estimateQueue(input({ openChecks: 0 }))).toBeNull()
+    expect(estimateQueue(input({ queued: 0 }))).toBeNull()
     expect(estimateQueue(input({ averageDurationMs: null, capacity: SIX }))).toBeNull()
   })
 
@@ -68,7 +70,7 @@ describe('estimateQueue', () => {
   })
 
   it('stays at the run time while the checks fit one window', () => {
-    expect(estimateQueue(input({ openChecks: 6, capacity: SIX }))).toMatchObject({
+    expect(estimateQueue(input({ queued: 6, capacity: SIX }))).toMatchObject({
       totalMs: HOUR_MS,
       binding: 'runtime',
       windowsLeft: 1,
@@ -80,7 +82,7 @@ describe('estimateQueue', () => {
       totalMs: 5 * HOUR_MS + 40 * MINUTE_MS,
       binding: 'limit',
     })
-    expect(estimateQueue(input({ openChecks: 18, capacity: SIX }))).toMatchObject({
+    expect(estimateQueue(input({ queued: 18, capacity: SIX }))).toMatchObject({
       totalMs: 10 * HOUR_MS + 60 * MINUTE_MS,
       windowsLeft: 3,
     })

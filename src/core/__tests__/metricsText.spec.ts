@@ -29,6 +29,7 @@ const NO_CHECKS: CheckMetrics = {
     rate_limit: 0,
     overloaded: 0,
   },
+  workerReturns: 0,
   paused: false,
   workerOnline: null,
 }
@@ -122,7 +123,7 @@ describe('renderMetrics', () => {
     expect(text).toContain('sieb_findings_open 42\n')
     expect(text).toContain('sieb_decisions{state="active"} 3\n')
     expect(text).toContain('sieb_decisions{state="revoked"} 0\n')
-    expect(text.match(/^# HELP /gm)).toHaveLength(9)
+    expect(text.match(/^# HELP /gm)).toHaveLength(10)
     expect(text.endsWith('\n')).toBe(true)
   })
 

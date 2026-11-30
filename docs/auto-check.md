@@ -64,15 +64,17 @@ again a minute later, or add a registry credential for the image.
 The **Checks** page (key `6`) appears in the navigation while Auto-check is on, with the number
 of open checks as a badge.
 
-<picture><source media="(prefers-color-scheme: dark)" srcset="../.github/assets/screenshot-checks-dark.png"><img src="../.github/assets/screenshot-checks-light.png" alt="Checks page with a running check in the phase investigating, two queued checks, the usage section and the history of ended checks with their proposals"></picture>
+<picture><source media="(prefers-color-scheme: dark)" srcset="../.github/assets/screenshot-checks-dark.png"><img src="../.github/assets/screenshot-checks-light.png" alt="Checks page with two running checks in the phases investigating and preparing, two queued checks, the usage section and the history of ended checks with their proposals"></picture>
 
 It shows, from top to bottom:
 
 - The pause while the queue waits for a [Claude limit](#claude-limits), with **Resume now**.
-- The running check with its phase: preparing, investigating or reporting.
-- The queue in the order the worker takes it, with an [estimate](#how-long-the-queue-takes) of the
-  time left. sieb runs one check at a time, oldest first. Checks a [Claude limit](#claude-limits)
-  returned several times come after the others.
+- The running checks, each with its phase: preparing, investigating or reporting. With several
+  [workers](#how-many-workers) the heading counts them, such as "2 of 3".
+- The queue in the order the workers take it, with an [estimate](#how-long-the-queue-takes) of the
+  time left. The oldest check is next. Checks a [Claude limit](#claude-limits) returned several times
+  come after the others. A check that went back into the queue says "returned 1×", with the reason in
+  the tooltip.
 - The [usage](#usage-and-cost) of the last 5 hours, 7 days and 30 days, and where the checks stand
   against the Claude limits.
 - A chart of the last 30 days, with the usage by model, effort and tier below it.
@@ -95,9 +97,9 @@ A row, the number of a running or queued check, the Auto-check chip of a finding
 Auto-check #12" on a proposal open the check in a panel at `/checks/<id>`, a link you can share. It
 shows everything sieb stores about the check:
 
-- The state with the phase or queue position, the pause of a waiting check and how often a
-  [Claude limit](#claude-limits) returned it, the error of a failed check, and the actions
-  **Cancel** and **Retry**.
+- The state with the phase or queue position, the pause of a waiting check, how often a
+  [Claude limit](#claude-limits) and how often a [stopped or lost worker](#when-a-worker-stops) returned
+  it, the error of a failed check, and the actions **Cancel** and **Retry**.
 - Links to the finding and to the proposal with its verdict.
 - For an [escalation](#escalation), links between both checks and to the proposal that is re-checked.
 - The requester, the times and the duration.
@@ -125,6 +127,24 @@ A failed or cancelled check that is the latest of its finding has a **Retry** ac
 Checks page, in the check panel and in the finding panel. Retry queues the finding again under
 the same rules as a new check. Retrying an [escalated](#escalation) check queues an ordinary one.
 
+### When a worker stops
+
+A check whose worker stops or is lost goes back into the queue and starts over:
+
+- The worker hands it back at once when its pod is terminated, for example by a rollout, and when its
+  fetcher stopped, is unreachable or is busy when the check is to be prepared.
+- sieb takes it back after two minutes without a heartbeat, for example when the worker was killed or
+  its node is gone.
+
+The check keeps its place after the first such return. After the second and third it waits behind the
+checks with fewer returns, and the next one fails it, so a check that kills its worker cannot block the
+queue. The panel counts these returns, as "Returned to the queue, worker stopped or lost, once". The
+returns after a [Claude limit](#claude-limits) count apart from them, and for the place both kinds add up
+beyond the ones that keep it.
+
+A check that had already filed its proposal is done, it never runs twice. A check that runs past its time
+limit fails while its worker still sends heartbeats, and is not repeated.
+
 ### Claude limits
 
 When Claude refuses a check because a limit is used up, the check does not fail. It goes back into the
@@ -136,8 +156,13 @@ queue and no check starts until the limit resets:
 The Checks page, the sidebar badge and the queued checks say "Paused: Claude usage limit, resumes"
 with the time, and the day when it is not today. sieb goes on two minutes after the reset time Claude
 named, and after ten minutes at the earliest. Without one the time is marked as estimated: 30 minutes, then 60, then 120 for every further
-limit, until a check gets through. The pause applies to every worker and survives a restart of sieb.
-The worker stays online and keeps asking.
+limit, until a check gets through: one that started after it, or one that was already under way and
+ended done more than a minute after it. The pause applies to every worker and survives
+a restart of sieb. Checks that already run finish. The workers stay online and keep asking.
+
+A limit that stops several running checks counts once: the first one pauses the queue, the others go
+back into the queue without a pause of their own, also after **Resume now**. One of them that names a
+reset time past that pause is another limit and extends the pause.
 
 **Resume now** on the Checks page ends the pause for everyone, for example after you raised the limit.
 Any signed-in user may press it, and sieb logs who did. If the limit still stands, the next check
@@ -151,7 +176,7 @@ so one check cannot hold the queue:
 | 1 and 2 | The check keeps its place |
 | From the 3rd | It waits behind the checks with fewer returns |
 | After the 10th | The next limit fails it with an error that names the limit. **Retry** queues the finding again |
-| After the 10th, while limits stop other checks too | It keeps returning, up to 50 times, so a limit of the plan does not fail a whole queue. Other checks count from the last check that ended done |
+| After the 10th, while limits stop other checks too | It keeps returning, up to 50 times, so a limit of the plan does not fail a whole queue. Other checks count from the start of the last check that ended done |
 
 Two cases differ: a check that had already filed its proposal is done, and a check you cancelled stays
 cancelled.
@@ -187,11 +212,14 @@ last 5 hours and 7 days, the windows of a Claude plan, and the last 30 days.
 
 | Case | Counts as |
 | --- | --- |
-| A check that ended | One check at its end, with its own usage and run time |
+| A check that ended done or failed | One check at its end, with its own usage and run time |
+| A cancelled check | No check. What it had used and its run time count |
 | A run a [Claude limit](#claude-limits) stopped, the check went back into the queue | No check. Its usage and run time count at the moment of the limit, since they counted against the plan |
 | The later run of that check | One check with the usage of that run alone |
 | A check that had filed its proposal when the limit came | One check, done. The limit adds no second usage |
-| A check cancelled while it waited after a limit | One cancelled check, and the usage of the stopped run |
+| A check cancelled while it waited after a limit | No check. The usage and run time of the stopped run count |
+| A run of a [stopped or lost worker](#when-a-worker-stops), the check went back into the queue | Nothing. Claude used tokens nobody reported |
+| A check that had filed its proposal when its worker stopped or was lost | One check, done, with its run time and without usage |
 
 The average duration covers the done and failed checks that ran. The run time also covers cancelled
 checks and stopped runs.
@@ -202,8 +230,8 @@ your plan limits. Runs whose worker reported nothing, such as a check that timed
 from the tokens and the cost.
 
 Below the windows you see when a Claude limit was last reached and when the checks went on or who
-resumed them early, how often each limit was reached in the last 7 days, and the measured checks per
-5-hour window.
+resumed them early, how often each limit was reached in the last 7 days, once for a limit that stopped
+several checks, and the measured checks per 5-hour window.
 
 sieb cannot read what is left of the subscription. The usage page in your Claude account is the place
 for the exact share. Other use of the same subscription, such as your own Claude sessions, is
@@ -217,28 +245,31 @@ read the days with the arrow keys; a table with the same values is there for scr
 model that wrote the most output tokens, under its effort [setting](#settings) and under its
 [tier](#model-and-effort-by-risk). Both runs of an [escalation](#escalation) count: the first under its
 tier, the second in the row Escalation. Checks without these values show as "not recorded". Next to checks, tokens, cost and average duration it shows how
-the checks ended, as shares of those that were not cancelled:
+the checks ended, as shares:
 
 - **Proposal**: a proposal with a verdict and medium or high confidence.
 - **Unsure**: an inconclusive proposal, or one of low confidence.
 - **No proposal**: done without one.
 - **Failed**.
 
-The tier table also shows **Escalated**: the share of all ended checks of the tier that were checked
+The tier table also shows **Escalated**: the share of the checks of the tier that were checked
 once more. A tier with a high unsure or escalation rate saves little, because its checks run twice.
 
 ### How long the queue takes
 
 Below the queue sieb shows the estimated time left, with what it rests on. The numbers are rounded.
 
-- **Run time**: the open checks, a running one in full, times the average duration of the last 7
-  days, or of the last 30 days without a finished check in that time.
+- **Run time**: a check takes the average duration of the last 7 days, or of the last 30 days without a
+  finished check in that time. The running checks take what is left of it. Each queued check takes it in
+  full, as soon as fewer checks run than may run [at once](#how-many-workers).
 - **Claude limit**: the open checks against the measured checks per 5-hour window. The windows that
-  fill up are waited out, the checks of the last one take their run time. Checks already done since
-  the last known reset count against the current window.
+  fill up are waited out, the checks of the last one take their run time, spread over the checks that run
+  at once. Checks already done since the last known reset count against the current window.
 
-The larger of both is the estimate. Both start when a running [pause](#claude-limits) ends. Without a
-measured window only the run time counts, and without a finished check there is no estimate.
+The larger of both is the estimate. During a [pause](#claude-limits) the running checks go on, the queued
+ones and the limit are estimated from its end. The estimate takes it that a worker runs for every
+check that may run at once, fewer workers take longer. Without a measured window only the run time
+counts, and without a finished check there is no estimate.
 
 Only hits of the 5-hour limit measure a window. It starts at the previous reset when Claude named one
 within the 5 hours before the hit, else 5 hours before the reset the hit named, whichever is later.
@@ -410,8 +441,8 @@ as not checked.
 ## Set it up
 
 You need a sieb with the Claude integration on (`SIEB_MCP_ENABLED` and `SIEB_PUBLIC_URL`), a
-Claude credential and room for one more pod in sieb's namespace. Use the same release for sieb
-and the worker.
+Claude credential and room for one more pod per worker in sieb's namespace. Use the same release for
+sieb and the worker.
 
 The worker image has two commands and runs as two containers in one pod. The fetcher pulls images
 and checks out source. The checker runs Claude. The steps below set up this layout, because it
@@ -464,7 +495,8 @@ ports:
 ```
 
 `SIEB_CHECK_TIMEOUT_SECONDS` (default 1200) and `SIEB_CHECK_MAX_TURNS` (default 60) limit one
-check. All variables are in the
+check. `SIEB_CHECK_CONCURRENCY` (default 1, at most 8) is the number of checks that run at once, see
+[How many workers](#how-many-workers). All variables are in the
 [configuration reference](reference/configuration.md), and
 [Rules sieb enforces at start](reference/configuration.md#rules-sieb-enforces-at-start) lists
 what sieb refuses.
@@ -520,7 +552,7 @@ metadata:
   name: sieb-checker
   namespace: sieb
 spec:
-  replicas: 1
+  replicas: 1 # SIEB_CHECK_CONCURRENCY of sieb
   strategy:
     type: Recreate
   selector:
@@ -535,6 +567,13 @@ spec:
       enableServiceLinks: false
       shareProcessNamespace: false
       terminationGracePeriodSeconds: 60
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: kubernetes.io/hostname
+          whenUnsatisfiable: ScheduleAnyway
+          labelSelector:
+            matchLabels:
+              app.kubernetes.io/name: sieb-checker
       securityContext:
         runAsNonRoot: true
         fsGroup: 1000
@@ -634,22 +673,45 @@ spec:
 
 Things to keep when you adapt it:
 
-- Run one replica. sieb runs one check at a time.
+- `replicas` matches `SIEB_CHECK_CONCURRENCY`, see [How many workers](#how-many-workers).
+- `terminationGracePeriodSeconds` is at least 60. A stopping worker kills Claude and hands its check
+  back. It tries to reach sieb for 45 seconds after the stop signal and then cleans up for at most 8. With
+  the 30 seconds Kubernetes gives by default, a worker that stops while sieb restarts can be killed before
+  sieb takes the check back.
 - Each container mounts only its own Secret and its own work volume. Do not share one Secret
   through `envFrom`: each container refuses to start when it holds a secret of the other.
 - The two containers run as different users (1001 and 1000) with the same group, and
   `shareProcessNamespace` stays off. That is what keeps the registry and git logins away from
   the container that runs Claude.
-- The shared volume holds one check at a time: its image filesystems up to
-  `SIEB_CHECKER_IMAGE_MAX_BYTES` (4 GiB by default) plus up to twice
+- The shared volume is an `emptyDir`, so every pod has its own. It holds one check at a time: its image
+  filesystems up to `SIEB_CHECKER_IMAGE_MAX_BYTES` (4 GiB by default) plus up to twice
   `SIEB_CHECKER_SOURCE_MAX_BYTES` (512 MiB by default) while source is checked out. Size it
-  above the caps. When a volume runs full, the kubelet evicts the pod and sieb fails the check
-  after the missing heartbeats.
-- Run the pod on nodes that match `SIEB_CHECKER_PLATFORM` (`linux/amd64` by default).
+  above the caps. When a volume runs full, the kubelet evicts the pod and the check
+  [goes back into the queue](#when-a-worker-stops).
+- Run the pods on nodes that match `SIEB_CHECKER_PLATFORM` (`linux/amd64` by default).
 
 The worker settings, such as the model, the effort level and the web host list, are in the
 configuration reference under [Checker container](reference/configuration.md#checker-container)
 and [Fetcher container](reference/configuration.md#fetcher-container).
+
+#### How many workers
+
+A worker pod runs one check at a time. To run several checks at once, set `SIEB_CHECK_CONCURRENCY` on
+sieb and `replicas` of the worker Deployment to the same number, at most 8. sieb never hands out more
+checks than `SIEB_CHECK_CONCURRENCY`:
+
+- With more pods than that the rest stay idle. With fewer only as many checks run as there are pods.
+- Lowering the number ends no check. The running ones finish, and no new one starts until fewer run
+  than may.
+- Scaling down the pods returns the checks of the stopped ones to the queue.
+
+Every pod needs the resources and volumes of the manifest for itself: it requests 350m CPU and 1.25 GiB
+of memory, may use 3 CPUs and 4 GiB, and up to 14 GiB of the disk of its node. The spread constraint puts
+the pods on different nodes where it can.
+
+All workers use the one Claude credential of the Secret, and so share its limits. More workers finish a
+queue sooner and reach the 5-hour limit of a subscription, or the rate limit of an API key, sooner as
+well. A limit that stops several checks [counts once](#claude-limits).
 
 ### 4. Add the NetworkPolicy
 
@@ -716,7 +778,7 @@ the rest of that policy are in [NetworkPolicy](deployment.md#networkpolicy).
 
 ### 5. Check that it works
 
-Open the Checks page. It says whether the worker is online. Queue a finding on a public image and
+Open the Checks page. It says whether a worker is online. Queue a finding on a public image and
 watch it move through preparing, investigating and reporting.
 
 sieb's `/metrics` exports the open checks per state, the ended checks per status, their run time
@@ -941,7 +1003,7 @@ a steered Claude can reach small:
   read-only inspection tools and fetches web pages from a list of hosts.
 - Claude's access to sieb is a short-lived token bound to the one finding of the check. With it
   Claude can file a proposal, which changes nothing until a person accepts it.
-- Registry and git tokens exist only in the fetcher container, only for the running check. The
+- Registry and git tokens exist only in the fetcher container, only for the check it prepares. The
   container that runs Claude cannot read them.
 - The Claude credential is handed to Claude Code on a file descriptor, not in its environment or
   on its command line.
@@ -989,7 +1051,7 @@ The check panel shows the error of a failed check. The common ones:
 
 | Error | Cause | What to do |
 | --- | --- | --- |
-| Timed out: the worker sent no heartbeat for 120 seconds | The worker pod died or lost sieb during the check | Look for an eviction (full volume, memory limit) and at the worker port |
+| The worker stopped or was lost again after 3 returns to the queue | The worker of this check [stopped or was lost](#when-a-worker-stops) four times | Look at the worker pods for evictions (full volume), out-of-memory kills, a restarting fetcher and rollouts, and at the worker port. Then Retry |
 | Timed out: the check ran longer than N seconds | The check passed `SIEB_CHECK_TIMEOUT_SECONDS` | Retry, or raise the timeout |
 | Claude reported an error: Credit balance is too low, or a spend limit | The Claude account has no money left, which no reset time lifts | Raise the limit or add credits, then Retry |
 | Claude timed out, or Claude reached the turn limit | The investigation did not finish in time or turns | Retry, or raise `SIEB_CHECK_TIMEOUT_SECONDS` or `SIEB_CHECK_MAX_TURNS` |
@@ -999,10 +1061,14 @@ The check panel shows the error of a failed check. The common ones:
 | the image is no longer pullable | sieb no longer knows a digest or tag of the finding | Wait for the next scan |
 | The image is no longer public or covered by a registry credential | Access changed between queueing and the start | Check the credential, then Retry |
 | image export exceeds 4 GiB (your cap) | The primary image is larger than `SIEB_CHECKER_IMAGE_MAX_BYTES` | Raise the cap and the shared volume |
-| the fetcher is unreachable, or the shared workspace is not readable | The two containers do not fit together | Compare the local secret, `SIEB_FETCHER_URL`, the group and the shared mount with the manifests |
+| the fetcher refused the local secret, or the shared workspace is not readable | The two containers do not fit together | Compare the local secret, the group and the shared mount with the manifests |
 | invalid claim: settings | The worker refuses a model, effort or host sieb sent, for example because its release has stricter host rules | Run sieb and the worker from the same release, or remove the host on the [settings page](#settings) |
-| cancelled or timed out in sieb | Someone cancelled the check | Retry if you still want it |
-| worker stopped | The pod was terminated during the check, for example by a rollout | Retry |
+
+A check that goes back into the queue is not a failure. The worker log names the reason: "handed back to
+sieb" with "worker stopped", or with "the fetcher is unreachable", "the fetcher stopped" or "the fetcher is
+busy or stopping". sieb's log says "returned to the queue" with "released by the worker" or "worker
+lost". A worker that waits for its fetcher logs "waiting for the fetcher" and claims nothing: look at
+`SIEB_FETCHER_URL` and at the fetcher container.
 
 A check that is done but has no proposal means Claude ended without filing one. Its reply in the
 check panel usually says why.

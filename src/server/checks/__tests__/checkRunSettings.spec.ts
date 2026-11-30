@@ -15,7 +15,14 @@ import { claimForWorker } from '#server/checks/workerCommands.ts'
 import { readCheckDetail } from '#server/db/checkDetail.ts'
 import { readCheckSettings } from '#server/db/checkSettingsRepository.ts'
 
-const RESULT = { status: 'done' as const, error: null, durationMs: 1, usage: null, reply: null }
+const RESULT = {
+  status: 'done' as const,
+  error: null,
+  durationMs: 1,
+  usage: null,
+  reply: null,
+  attempt: 1,
+}
 const WORKER_REPORT: ReportedRunSettings = {
   model: { value: 'sonnet', source: 'worker' },
   effort: { value: null, source: 'worker' },

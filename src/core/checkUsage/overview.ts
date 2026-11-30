@@ -29,21 +29,21 @@ export const ESCALATION_KEY = 'escalation'
 
 export type UsageTier = CheckTier | typeof ESCALATION_KEY
 
-/** How an ended check counts: a proposal is unsure when inconclusive or of low confidence */
-export const USAGE_OUTCOMES = ['proposal', 'unsure', 'noProposal', 'failed', 'cancelled'] as const
+/** How a done or failed check counts: a proposal is unsure when inconclusive or of low confidence */
+export const USAGE_OUTCOMES = ['proposal', 'unsure', 'noProposal', 'failed'] as const
 
 export type UsageOutcome = (typeof USAGE_OUTCOMES)[number]
 
 /** Summed usage of ended checks and of the runs a Claude limit stopped */
 export interface UsageTotals {
-  checks: number // ended: done, failed or cancelled
+  checks: number // done or failed, a cancelled one counts only with its usage and run time
   stoppedRuns: number // runs a limit stopped whose check went back into the queue
-  withUsage: number // checks and stopped runs whose worker reported usage
+  withUsage: number // checks, cancelled ones included, and stopped runs whose worker reported usage
   inputTokens: number
   outputTokens: number
   cacheTokens: number // cache reads plus cache writes
   costUsd: number | null // sum of the API-equivalent estimates, null when nothing reported one
-  runtimeMs: number // run time of the checks and of the stopped runs
+  runtimeMs: number // run time of the checks, cancelled ones included, and of the stopped runs
   averageDurationMs: number | null // over the done and failed checks that ran
 }
 
@@ -56,8 +56,8 @@ export interface UsageDay extends UsageTotals {
 /** Usage of the checks with one value of a dimension */
 export interface UsageGroup extends UsageTotals {
   key: string | null // model id, effort or tier, null when not recorded
-  escalated: number // ended checks an escalated check followed
-  outcomes: Record<UsageOutcome, number> // of the ended checks, they add up to checks
+  escalated: number // checks an escalated check followed
+  outcomes: Record<UsageOutcome, number> // of the done and failed checks, they add up to checks
 }
 
 /** GET /api/checks/usage */

@@ -27,6 +27,13 @@ describe('hasUsage', () => {
     expect(hasUsage([buildUsageDay()])).toBe(false)
     expect(hasUsage([buildUsageDay({ limitHits: 1 })])).toBe(true)
   })
+
+  it.each([
+    ['usage', { withUsage: 1 }],
+    ['run time', { runtimeMs: 1 }],
+  ])('also counts a day with only %s, as of a cancelled check', (_, totals) => {
+    expect(hasUsage([buildUsageDay(), buildUsageDay(totals)])).toBe(true)
+  })
 })
 
 describe('dayStep', () => {

@@ -22,11 +22,17 @@ export interface CheckContext {
   mcpUrl: string // absolute /mcp URL handed to the worker
   timeoutSeconds: number
   maxTurns: number
+  concurrency: number // checks that may run at once
   retentionDays: number // days an ended check is kept
   presence: WorkerPresence
   fetcherConfigured: boolean // SIEB_FETCHER_SECRET is set, the fetcher routes are served
   privateVault: CredentialVault | null // vault of usable credentials, null without the key or the fetcher
   pullProber: PullProber | null // probes own images before queueing, null in mock mode
+}
+
+/** What the context takes from the check settings */
+type CheckContextConfig = Pick<CheckConfig, 'timeoutSeconds' | 'maxTurns' | 'concurrency'> & {
+  fetcherSecret?: string | null
 }
 
 /**
@@ -47,7 +53,7 @@ export const createWorkerPresence = (): WorkerPresence => {
 /**
  * Creates the shared check context of both listeners. Stored credentials make private images
  * eligible only with both the vault and the fetcher secret, since only the fetcher pulls them.
- * @param {{ db: DatabaseSync; clock: Clock; log: (message: string) => void; publicRegistries: readonly string[]; publicUrl: string; config: Pick<CheckConfig, 'timeoutSeconds' | 'maxTurns'> & { fetcherSecret?: string | null }; retentionDays?: number; vault?: CredentialVault | null; pullProber?: PullProber | null }} deps - Database, clock, logger, public registries, public origin, check settings, retention, credential vault and pull prober
+ * @param {{ db: DatabaseSync; clock: Clock; log: (message: string) => void; publicRegistries: readonly string[]; publicUrl: string; config: CheckContextConfig; retentionDays?: number; vault?: CredentialVault | null; pullProber?: PullProber | null }} deps - Database, clock, logger, public registries, public origin, check settings, retention, credential vault and pull prober
  * @returns {CheckContext} - Context
  */
 export const createCheckContext = ({
@@ -66,7 +72,7 @@ export const createCheckContext = ({
   log: (message: string) => void
   publicRegistries: readonly string[]
   publicUrl: string
-  config: Pick<CheckConfig, 'timeoutSeconds' | 'maxTurns'> & { fetcherSecret?: string | null }
+  config: CheckContextConfig
   retentionDays?: number
   vault?: CredentialVault | null
   pullProber?: PullProber | null
@@ -78,6 +84,7 @@ export const createCheckContext = ({
   mcpUrl: new URL(MCP_PATH, publicUrl).href,
   timeoutSeconds: config.timeoutSeconds,
   maxTurns: config.maxTurns,
+  concurrency: config.concurrency,
   retentionDays,
   presence: createWorkerPresence(),
   fetcherConfigured: (config.fetcherSecret ?? null) !== null,

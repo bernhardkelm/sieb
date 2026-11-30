@@ -104,6 +104,7 @@ describe('claim pull ref', () => {
       status: 'done',
       error: null,
       durationMs: 1000,
+      attempt: 1,
       usage: null,
       reply: null,
       pulledDigest: DIGEST,
@@ -119,7 +120,14 @@ describe('claim pull ref', () => {
 describe('results of checks that do not run', () => {
   it('answers not_running for a queued and for a timed out check', () => {
     const { context, findings, advance } = checkFixture()
-    const result = { status: 'done', error: null, durationMs: 1, usage: null, reply: null } as const
+    const result = {
+      status: 'done',
+      error: null,
+      durationMs: 1,
+      usage: null,
+      reply: null,
+      attempt: 1,
+    } as const
 
     queueForUser(context, 'alice', [findings.nginx, findings.redis])
 

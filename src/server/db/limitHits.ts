@@ -10,6 +10,8 @@ import {
 } from '#core/usageLimit.ts'
 import type { StoredCheck } from '#server/db/checkRows.ts'
 import type { StoredRunSettings } from '#server/db/checkRunSettings.ts'
+import { echoedPause, type StoredPause } from '#server/db/limitEchoes.ts'
+import { nextStreak } from '#server/db/limitStreak.ts'
 
 interface PauseRow {
   hit_at: string
@@ -29,45 +31,43 @@ export interface LimitHit {
 }
 
 /**
- * Returns how many limits without a reset time came in a row, the one to record included. A check
- * that ended done after the last hit starts over.
+ * Returns the pause a limit starts.
  * @param {DatabaseSync} db - Open database
- * @returns {number} - At least 1
+ * @param {number} checkId - Check it stopped
+ * @param {string | null} resetsAt - Plausible reset time, null without one
+ * @param {Date} now - When the limit was reported
+ * @returns {StoredPause} - End and streak
  */
-const nextStreak = (db: DatabaseSync): number => {
-  const last = db
-    .prepare('SELECT hit_at, streak FROM check_limit_hits ORDER BY id DESC LIMIT 1')
-    .get() as { hit_at: string; streak: number } | undefined
+const newPause = (
+  db: DatabaseSync,
+  checkId: number,
+  resetsAt: string | null,
+  now: Date,
+): StoredPause => {
+  const streak = resetsAt === null ? nextStreak(db, checkId) : 0
 
-  if (last === undefined) {
-    return 1
-  }
-
-  const through = db
-    .prepare(`SELECT 1 FROM checks WHERE state = 'done' AND finished_at > ? LIMIT 1`)
-    .get(last.hit_at)
-
-  return through === undefined ? last.streak + 1 : 1
+  return { until: pauseEnd(resetsAt, streak, now).toISOString(), streak }
 }
 
 /**
- * Records a limit and thereby pauses the claims. An implausible reset time counts as none.
+ * Records a limit and thereby pauses the claims, unless it repeats an earlier one, see echoedPause.
+ * An implausible reset time counts as none.
  * @param {DatabaseSync} db - Open database
  * @param {LimitHit} hit - Stopped check, limit and what the run used
  * @param {Date} now - When the limit was reported
- * @returns {CheckPause} - Pause the hit starts
+ * @returns {CheckPause | null} - Pause the hit starts, null for an echo
  */
-export const recordLimitHit = (db: DatabaseSync, hit: LimitHit, now: Date): CheckPause => {
+export const recordLimitHit = (db: DatabaseSync, hit: LimitHit, now: Date): CheckPause | null => {
   const { kind, resetsAt: reported } = hit.limit
   const resetsAt =
     reported !== null && isPlausibleReset(Date.parse(reported), now) ? reported : null
-  const streak = resetsAt === null ? nextStreak(db) : 0
-  const until = pauseEnd(resetsAt, streak, now).toISOString()
+  const echoed = echoedPause(db, { startedAt: hit.check.startedAt, resetsAt }, now)
+  const { until, streak } = echoed ?? newPause(db, hit.check.id, resetsAt, now)
 
   db.prepare(
     `INSERT INTO check_limit_hits (hit_at, check_id, limit_kind, resets_at, paused_until, streak,
-       requeued, started_at, token_id, duration_ms, usage, run_settings, tier, escalated_from)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+       echo, requeued, started_at, token_id, duration_ms, usage, run_settings, tier, escalated_from)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
   ).run(
     now.toISOString(),
     hit.check.id,
@@ -75,6 +75,7 @@ export const recordLimitHit = (db: DatabaseSync, hit: LimitHit, now: Date): Chec
     resetsAt,
     until,
     streak,
+    echoed === null ? 0 : 1,
     hit.requeued ? 1 : 0,
     hit.check.startedAt,
     hit.check.tokenId,
@@ -85,7 +86,9 @@ export const recordLimitHit = (db: DatabaseSync, hit: LimitHit, now: Date): Chec
     hit.check.escalates?.checkId ?? null,
   )
 
-  return { since: now.toISOString(), until, estimated: resetsAt === null, limit: kind }
+  return echoed === null
+    ? { since: now.toISOString(), until, estimated: resetsAt === null, limit: kind }
+    : null
 }
 
 /**
@@ -98,7 +101,8 @@ export const readPause = (db: DatabaseSync, now: Date): CheckPause | null => {
   const row = db
     .prepare(
       `SELECT hit_at, limit_kind, resets_at, paused_until FROM check_limit_hits
-       WHERE resumed_at IS NULL AND paused_until > ? ORDER BY paused_until DESC, id DESC LIMIT 1`,
+       WHERE resumed_at IS NULL AND echo = 0 AND paused_until > ?
+       ORDER BY paused_until DESC, id DESC LIMIT 1`,
     )
     .get(now.toISOString()) as PauseRow | undefined
 
@@ -123,6 +127,6 @@ export const clearPause = (db: DatabaseSync, actor: string, now: Date): boolean 
   db
     .prepare(
       `UPDATE check_limit_hits SET resumed_at = ?, resumed_by = ?
-       WHERE resumed_at IS NULL AND paused_until > ?`,
+       WHERE resumed_at IS NULL AND echo = 0 AND paused_until > ?`,
     )
     .run(now.toISOString(), actor, now.toISOString()).changes > 0

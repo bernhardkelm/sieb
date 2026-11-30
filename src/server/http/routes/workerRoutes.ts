@@ -14,7 +14,7 @@ import { readValidBody } from '#server/http/requestBody.ts'
 import { notFound } from '#server/http/responses.ts'
 
 /**
- * Answers a heartbeat or result update: 204, 404 for an unknown check, 409 once it ended.
+ * Answers a heartbeat or result update: 204, 404 for an unknown check, 409 once that run is over.
  * @param {Context<AppEnv>} c - Request context
  * @param {WorkerUpdate} update - Outcome of the update
  * @returns {Response} - Response
@@ -33,8 +33,9 @@ const updateAnswer = (c: Context<AppEnv>, update: WorkerUpdate): Response => {
 
 /**
  * Creates the worker routes behind the worker secret: POST /claim hands out the next check or
- * answers 204, with Retry-After while a Claude limit pauses the claims, POST /checks/:id/heartbeat keeps a running check alive, POST /checks/:id/result
- * ends it. Heartbeats and results of an ended check answer 409, which tells the worker to stop.
+ * answers 204, with Retry-After while a Claude limit pauses the claims, POST /checks/:id/heartbeat
+ * keeps a running check alive, POST /checks/:id/result ends its run. Heartbeats and results of an
+ * ended check or of an earlier attempt answer 409, which tells the worker to stop.
  * @param {CheckContext} context - Check context shared with the client routes
  * @returns {Hono<AppEnv>} - Routes, mounted at /worker
  */
@@ -67,10 +68,7 @@ export const createWorkerRoutes = (context: CheckContext): Hono<AppEnv> => {
       return input.response
     }
 
-    return updateAnswer(
-      c,
-      id === null ? 'not_found' : recordHeartbeat(context, id, input.value.phase),
-    )
+    return updateAnswer(c, id === null ? 'not_found' : recordHeartbeat(context, id, input.value))
   })
 
   routes.post('/checks/:id/result', async (c) => {

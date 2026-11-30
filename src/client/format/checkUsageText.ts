@@ -29,7 +29,6 @@ export const USAGE_OUTCOME_LABELS: Record<UsageOutcome, string> = {
   unsure: 'Unsure',
   noProposal: 'No proposal',
   failed: 'Failed',
-  cancelled: 'Cancelled',
 }
 
 export interface UsageField {

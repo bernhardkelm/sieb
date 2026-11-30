@@ -39,7 +39,7 @@ describe('RecheckNote', () => {
     expect(note.get('a').attributes('href')).toBe('/checks/5')
 
     useChecksStore().response = buildChecksResponse({
-      running: { ...ESCALATED, state: 'running', position: null },
+      running: [{ ...ESCALATED, state: 'running', position: null }],
     })
     await flushPromises()
     expect(note.text()).toContain('(#5, running)')

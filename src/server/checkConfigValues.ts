@@ -1,7 +1,9 @@
 import {
+  DEFAULT_CHECK_CONCURRENCY,
   DEFAULT_CHECK_MAX_TURNS,
   DEFAULT_CHECK_RETENTION_DAYS,
   DEFAULT_CHECK_TIMEOUT_SECONDS,
+  MAX_CHECK_CONCURRENCY,
   MAX_CHECK_MAX_TURNS,
   MAX_CHECK_RETENTION_DAYS,
   MAX_CHECK_TIMEOUT_SECONDS,
@@ -20,6 +22,7 @@ export interface CheckConfig {
   fetcherSecret: string | null // bearer secret of the fetcher, never logged, null keeps private images ineligible
   timeoutSeconds: number
   maxTurns: number
+  concurrency: number // checks that may run at once, one per worker
 }
 
 /**
@@ -131,6 +134,12 @@ export const readCheckConfig = (
       'SIEB_CHECK_MAX_TURNS',
       DEFAULT_CHECK_MAX_TURNS,
       MAX_CHECK_MAX_TURNS,
+    ),
+    concurrency: parsePositiveInt(
+      env.SIEB_CHECK_CONCURRENCY?.trim(),
+      'SIEB_CHECK_CONCURRENCY',
+      DEFAULT_CHECK_CONCURRENCY,
+      MAX_CHECK_CONCURRENCY,
     ),
   }
 }

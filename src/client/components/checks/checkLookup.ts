@@ -12,14 +12,12 @@ export const isOpenCheck = (check: CheckView): boolean =>
   check.state === 'queued' || check.state === 'running'
 
 /**
- * Returns the open checks, the running one first and then the queue in order.
+ * Returns the open checks, the running ones first and then the queue in order.
  * @param {ChecksResponse | null} response - Checks answer, null before the first one
  * @returns {CheckView[]} - Running and queued checks
  */
 export const openChecksOf = (response: ChecksResponse | null): CheckView[] =>
-  response === null
-    ? []
-    : [...(response.running === null ? [] : [response.running]), ...response.queued]
+  response === null ? [] : [...response.running, ...response.queued]
 
 /**
  * Maps every finding to its latest check: an open check wins, else the newest recent one.

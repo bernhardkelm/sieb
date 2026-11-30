@@ -1,6 +1,7 @@
 // @vitest-environment node
 import { once } from 'node:events'
 import { mkdir, mkdtemp, rm } from 'node:fs/promises'
+import { createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -12,6 +13,7 @@ import { createFakeRunner, toolBehaviour } from '#checker/__tests__/fakeRunner.t
 import { CheckFailure } from '#checker/CheckFailure.ts'
 import { LOCAL_SECRET } from '#checker/fetcher/__tests__/fetchFixtures.ts'
 import { createFetcherServer, type FetcherServerDeps } from '#checker/fetcher/fetcherServer.ts'
+import { FetcherLost } from '#checker/prepare/FetcherLost.ts'
 import { createFetcherPreparer } from '#checker/prepare/fetcherPreparer.ts'
 import { postLocal } from '#checker/prepare/localHttp.ts'
 import type { PrepareAnswer, PrepareRequest } from '#checker/prepare/prepareTypes.ts'
@@ -177,18 +179,21 @@ describe('fetcher preparer against the local endpoint', () => {
     const closed = await serve()
 
     await stops.pop()?.()
-    expect((await prepare(closed)).error?.message).toMatch(
-      /^the fetcher is unreachable: ECONNREFUSED/,
-    )
+
+    const unreachable = await prepare(closed)
+
+    expect(unreachable.error).toBeInstanceOf(FetcherLost)
+    expect(unreachable.error?.message).toMatch(/^the fetcher is unreachable: ECONNREFUSED/)
 
     let aborted: AbortSignal | null = null
     const slow = await serve({
       prepare: (_request, signal) => untilAborted(signal, () => (aborted = signal)),
     })
 
-    expect((await prepare(slow, { remainingMs: 0 })).error?.message).toBe(
-      'image preparation timed out',
-    )
+    const late = await prepare(slow, { remainingMs: 0 })
+
+    expect(late.error).toBeInstanceOf(CheckFailure)
+    expect(late.error?.message).toBe('image preparation timed out')
     await vi.waitFor(() => expect(aborted?.aborted).toBe(true))
   })
 
@@ -211,7 +216,10 @@ describe('fetcher preparer against the local endpoint', () => {
     await vi.waitFor(() => expect(events).toEqual(['started']))
     cancel.abort('cancelled or timed out in sieb')
     expect((await running).error?.name).toBe('AbortError')
-    await createFetcherPreparer({ url, secret: LOCAL_SECRET }, () => undefined).release(7)
+    await createFetcherPreparer({ url, secret: LOCAL_SECRET }, () => undefined).release(
+      7,
+      new AbortController().signal,
+    )
     expect(events).toEqual(['started', 'aborted', 'release 7'])
   })
 
@@ -226,18 +234,22 @@ describe('fetcher preparer against the local endpoint', () => {
 
     const second = await prepare(url)
 
-    expect(second.error?.message).toBe('the fetcher is busy with another check')
-    await first
+    expect(second.error).toBeInstanceOf(FetcherLost)
+    expect(second.error?.message).toBe('the fetcher is busy or stopping')
 
     const logs: string[] = []
-
-    await waitForFetcher(
+    const waited = waitForFetcher(
       { url, secret: LOCAL_SECRET },
       new AbortController().signal,
-      async () => undefined,
+      () => new Promise((resolve) => setTimeout(resolve, 20)),
       (line) => logs.push(line),
     )
-    expect(logs).toEqual([])
+
+    await first
+    await waited
+    expect(logs).toEqual([
+      `[sieb-checker] waiting for the fetcher at ${url}: the fetcher is busy or stopping`,
+    ])
     await expect(
       waitForFetcher(
         { url, secret: 'w'.repeat(32) },
@@ -246,6 +258,80 @@ describe('fetcher preparer against the local endpoint', () => {
         () => undefined,
       ),
     ).rejects.toThrow('the fetcher refused the local secret')
+  })
+
+  it('loses a fetcher that stops while it prepares, whatever its reason says', async () => {
+    let started = false
+    const logs: string[] = []
+    const url = await serve({
+      prepare: (_request, signal, onPulled) => {
+        onPulled([PULLED])
+
+        return untilAborted(signal, () => (started = true))
+      },
+      log: (line) => logs.push(line),
+    })
+    const running = prepare(url)
+
+    await vi.waitFor(() => expect(started).toBe(true))
+    await stops[0]?.()
+
+    const { error, pulled } = await running
+
+    expect(error).toBeInstanceOf(FetcherLost)
+    expect(error?.message).toBe('the fetcher stopped')
+    expect(pulled).toEqual([PULLED])
+    expect(logs).toEqual(['[sieb-fetcher] check 7 stopped: the fetcher stopped'])
+
+    const named = await serve({
+      prepare: async () => {
+        throw new CheckFailure('the fetcher stopped')
+      },
+    })
+
+    expect((await prepare(named)).error).toBeInstanceOf(CheckFailure)
+  })
+
+  it('loses a fetcher that dies before it answers and fails on an oversized answer', async () => {
+    const raw = createServer((req, res) => {
+      if (big) {
+        res.end(JSON.stringify('x'.repeat(2 * 1024 * 1024)))
+      } else {
+        req.socket.destroy()
+      }
+    })
+    let big = false
+
+    raw.listen(0, '127.0.0.1')
+    await once(raw, 'listening')
+    stops.push(async () => {
+      raw.closeAllConnections()
+      raw.close()
+    })
+
+    const url = `http://127.0.0.1:${(raw.address() as AddressInfo).port}`
+    const died = await prepare(url)
+
+    expect(died.error).toBeInstanceOf(FetcherLost)
+    expect(died.error?.message).toBe('the fetcher is unreachable: ECONNRESET')
+    big = true
+
+    const oversized = await prepare(url)
+
+    expect(oversized.error).toBeInstanceOf(CheckFailure)
+    expect(oversized.error?.message).toBe('the fetcher answer is too large')
+  })
+
+  it('ends a release with its signal', async () => {
+    const url = await serve({ release: () => new Promise(() => undefined) })
+    const end = new AbortController()
+    const released = createFetcherPreparer({ url, secret: LOCAL_SECRET }, () => undefined).release(
+      7,
+      end.signal,
+    )
+
+    end.abort()
+    await expect(released).resolves.toBeUndefined()
   })
 
   it('refuses requests without the secret, other methods and invalid bodies', async () => {

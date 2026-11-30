@@ -14,8 +14,8 @@ import { useMcpStore } from '@/stores/mcpStore'
 
 /**
  * Holds the Auto-checks: whether the feature is on and the worker online, the pause after a Claude
- * limit, the running check, the queue and the recent checks, how long ended ones are kept, with the
- * latest check per finding for the chips. Polls every 5 seconds while a check is open or the Checks
+ * limit, how many checks may run at once, the running ones, the queue and the recent checks, how long
+ * ended ones are kept, with the latest check per finding for the chips. Polls every 5 seconds while a check is open or the Checks
  * page shows, every 60 seconds otherwise, and stops once the server answers that the feature is off
  * or has no checks route. Until the first answer the MCP info decides whether the feature counts as
  * on. A check that leaves the queue refetches the Inbox, so its proposal shows up there at once.

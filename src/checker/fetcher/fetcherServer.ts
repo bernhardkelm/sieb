@@ -3,21 +3,28 @@ import { createServer, type IncomingMessage, type Server, type ServerResponse } 
 import { readJson, send } from '#checker/fetcher/httpJson.ts'
 import { localAuth } from '#checker/fetcher/localAuth.ts'
 import { createPrepareRoutes, type RouteDeps } from '#checker/fetcher/prepareRoutes.ts'
+import { wait } from '#checker/wait.ts'
+
+/** Longest wait for what runs when the fetcher stops, well inside the grace period of the pod */
+export const FETCHER_STOP_MS = 10_000
 
 /** What the local endpoint needs */
 export interface FetcherServerDeps extends RouteDeps {
   secret: string // SIEB_FETCHER_LOCAL_SECRET
+  stopMs?: number // shortens FETCHER_STOP_MS in tests
 }
 
 /** The local endpoint and its shutdown */
 export interface FetcherServer {
   server: Server
-  stop: () => Promise<void> // aborts a running preparation and closes the listener
+  stop: () => Promise<void> // aborts a running preparation, resolves with every connection closed
 }
 
 /**
  * Creates the fetcher's local endpoint for the checker of the same pod: POST /ready, /prepare
- * and /release, each with the local secret as bearer token.
+ * and /release, each with the local secret as bearer token. /ready answers 409 while a preparation or
+ * a release still runs and while the fetcher stops. A stop sends the pending answers and closes each
+ * connection with its answer, so a checker that keeps asking does not hold it up.
  * @param {FetcherServerDeps} deps - Secret, prepare and release calls and log
  * @returns {FetcherServer} - Server, not yet listening, and its stop call
  */
@@ -47,7 +54,7 @@ export const createFetcherServer = (deps: FetcherServerDeps): FetcherServer => {
     const body = await readJson(req)
 
     if (req.url === '/ready') {
-      send(res, 204)
+      send(res, routes.ready() ? 204 : 409)
     } else if (req.url === '/prepare') {
       await routes.prepare(body, res)
     } else if (req.url === '/release') {
@@ -57,7 +64,28 @@ export const createFetcherServer = (deps: FetcherServerDeps): FetcherServer => {
     }
   }
 
+  const open = new Set<ServerResponse>()
+  let stopping = false
+
+  /**
+   * Makes the connection of a pending answer close with it.
+   * @param {ServerResponse} res - Response
+   * @returns {void}
+   */
+  const closeAfter = (res: ServerResponse): void => {
+    if (!res.headersSent) {
+      res.setHeader('connection', 'close')
+    }
+  }
+
   const server = createServer((req, res) => {
+    open.add(res)
+    res.on('close', () => open.delete(res))
+
+    if (stopping) {
+      closeAfter(res)
+    }
+
     handle(req, res).catch(() => {
       if (!res.headersSent) {
         send(res, 500)
@@ -65,11 +93,25 @@ export const createFetcherServer = (deps: FetcherServerDeps): FetcherServer => {
     })
   })
 
-  return {
-    server,
-    stop: async () => {
-      server.close()
-      await routes.stop()
-    },
+  /**
+   * Stops the endpoint: aborts the preparation, lets it and the releases end and be answered for at
+   * most FETCHER_STOP_MS, then cuts what is left.
+   * @returns {Promise<void>}
+   */
+  const stop = async (): Promise<void> => {
+    const { promise: closed, resolve } = Promise.withResolvers<void>()
+    const done = new AbortController()
+
+    stopping = true
+    open.forEach(closeAfter)
+    server.close(() => resolve())
+    await Promise.race([
+      Promise.all([routes.stop(), closed]),
+      wait(deps.stopMs ?? FETCHER_STOP_MS, done.signal),
+    ])
+    done.abort()
+    server.closeAllConnections()
   }
+
+  return { server, stop }
 }

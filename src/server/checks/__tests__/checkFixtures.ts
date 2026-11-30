@@ -1,5 +1,6 @@
 import type { DatabaseSync } from 'node:sqlite'
 
+import { DEFAULT_CHECK_CONCURRENCY } from '#core/checkLimits.ts'
 import { DEFAULT_PUBLIC_REGISTRIES } from '#core/registryHost.ts'
 import { createCheckContext, type CheckContext } from '#server/checks/checkContext.ts'
 import type { CredentialVault } from '#server/credentials/credentialVault.ts'
@@ -46,13 +47,14 @@ const findingOf = (db: DatabaseSync, imageRef: string): number =>
 /**
  * Opens a database with public, private, unknown and resolved findings and a check context
  * whose clock starts at START.
- * @param {{ timeoutSeconds?: number; maxTurns?: number; fetcherSecret?: string | null; vault?: CredentialVault | null; pullProber?: PullProber | null }} settings - Check settings, fetcher secret, credential vault and pull prober to replace
+ * @param {{ timeoutSeconds?: number; maxTurns?: number; concurrency?: number; fetcherSecret?: string | null; vault?: CredentialVault | null; pullProber?: PullProber | null }} settings - Check settings, fetcher secret, credential vault and pull prober to replace
  * @returns {CheckFixture} - Fixture
  */
 export const checkFixture = (
   settings: {
     timeoutSeconds?: number
     maxTurns?: number
+    concurrency?: number
     fetcherSecret?: string | null
     vault?: CredentialVault | null
     pullProber?: PullProber | null
@@ -85,6 +87,7 @@ export const checkFixture = (
     config: {
       timeoutSeconds: settings.timeoutSeconds ?? 1200,
       maxTurns: settings.maxTurns ?? 60,
+      concurrency: settings.concurrency ?? DEFAULT_CHECK_CONCURRENCY,
       fetcherSecret: settings.fetcherSecret ?? null,
     },
     vault: settings.vault ?? null,

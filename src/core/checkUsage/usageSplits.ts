@@ -38,9 +38,9 @@ const placeOf = (dimension: UsageDimension, key: string | null): number => {
 }
 
 /**
- * Counts the outcomes of runs, stopped runs have none.
+ * Counts the outcomes of runs, stopped runs and cancelled checks have none.
  * @param {readonly UsageRun[]} runs - Runs
- * @returns {Record<UsageOutcome, number>} - Ended checks per outcome
+ * @returns {Record<UsageOutcome, number>} - Done and failed checks per outcome
  */
 const outcomesOf = (runs: readonly UsageRun[]): Record<UsageOutcome, number> => {
   const counts = Object.fromEntries(USAGE_OUTCOMES.map((outcome) => [outcome, 0])) as Record<
@@ -58,6 +58,15 @@ const outcomesOf = (runs: readonly UsageRun[]): Record<UsageOutcome, number> => 
 }
 
 /**
+ * Returns whether a group has anything to show, unlike one of checks cancelled before they used
+ * anything.
+ * @param {UsageGroup} group - Group
+ * @returns {boolean} - True with a check, a stopped run, usage or run time
+ */
+const hasContent = ({ checks, stoppedRuns, withUsage, runtimeMs }: UsageGroup): boolean =>
+  checks + stoppedRuns + withUsage + runtimeMs > 0
+
+/**
  * Splits runs by one dimension.
  * @param {readonly UsageRun[]} runs - Runs
  * @param {UsageDimension} dimension - Dimension
@@ -71,6 +80,7 @@ export const splitUsage = (runs: readonly UsageRun[], dimension: UsageDimension)
       outcomes: outcomesOf(group),
       escalated: group.filter((run) => run.escalated).length,
     }))
+    .filter(hasContent)
     .sort(
       (a, b) =>
         Number(a.key === null) - Number(b.key === null) ||

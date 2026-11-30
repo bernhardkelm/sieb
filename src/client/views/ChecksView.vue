@@ -6,7 +6,7 @@ import CheckPauseNotice from '@/components/checks/CheckPauseNotice.vue'
 import CheckHistory from '@/components/checks/CheckHistory.vue'
 import CheckQueue from '@/components/checks/CheckQueue.vue'
 import ChecksDisabled from '@/components/checks/ChecksDisabled.vue'
-import RunningCheck from '@/components/checks/RunningCheck.vue'
+import RunningChecks from '@/components/checks/RunningChecks.vue'
 import CheckUsage from '@/components/checkUsage/CheckUsage.vue'
 import UsageActivity from '@/components/checkUsage/UsageActivity.vue'
 import ConfirmDialog from '@/components/common/ConfirmDialog.vue'
@@ -39,7 +39,7 @@ const { filters, rows, sort, currentKey, panels, select, resetSort } = useChecks
     <ChecksDisabled v-else-if="!checks.enabled" class="page" />
     <EmptyState v-else-if="empty" class="page" title="No checks yet">
       Pick Auto-check on a finding of a public image, or of one a credential on the Access page
-      covers, in its panel or for selected rows in Triage. Claude checks one finding at a time and
+      covers, in its panel or for selected rows in Triage. Claude checks each finding on its own and
       files a proposal to the Inbox.
       <template #actions>
         <p v-if="!checks.workerOnline" class="offline">The worker is offline right now.</p>
@@ -49,9 +49,14 @@ const { filters, rows, sort, currentKey, panels, select, resetSort } = useChecks
     <template v-else>
       <div class="page overview">
         <div class="open">
-          <CheckPauseNotice v-if="checks.pause" :pause="checks.pause" />
-          <RunningCheck
-            :check="checks.running"
+          <CheckPauseNotice
+            v-if="checks.pause"
+            :pause="checks.pause"
+            :running="checks.running.length"
+          />
+          <RunningChecks
+            :checks="checks.running"
+            :concurrency="checks.concurrency"
             :worker-online="checks.workerOnline"
             :paused="checks.pause !== null"
             @cancel="requestCancel"
@@ -73,7 +78,7 @@ const { filters, rows, sort, currentKey, panels, select, resetSort } = useChecks
     </template>
     <ConfirmDialog
       v-model:open="confirmOpen"
-      title="Cancel the running check?"
+      title="Cancel this running check?"
       :description="confirmText"
       confirm-label="Cancel check"
       cancel-label="Keep running"

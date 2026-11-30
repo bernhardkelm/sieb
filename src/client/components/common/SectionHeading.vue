@@ -3,8 +3,8 @@ withDefaults(
   defineProps<{
     /** Heading level, 2 on a page, 3 inside a panel */
     level?: 2 | 3
-    /** Number shown after the title in a quieter style, null leaves it out */
-    count?: number | null
+    /** Number, or text such as "2 of 3", after the title in a quieter style, null leaves it out */
+    count?: number | string | null
   }>(),
   { level: 3, count: null },
 )

@@ -24,10 +24,11 @@ export const useQueueEstimate = (): ComputedRef<QueueEstimateText | null> => {
     const { windows, limits } = usage.overview
     const averageDurationMs =
       windows.last7Days.averageDurationMs ?? windows.last30Days.averageDurationMs
-    const openChecks = checks.open.length
     const eta = estimateQueue({
       now: now.value,
-      openChecks,
+      running: checks.running,
+      queued: checks.queued.length,
+      concurrency: checks.concurrency,
       averageDurationMs,
       pause: checks.pause,
       capacity: limits.capacity,
@@ -36,6 +37,11 @@ export const useQueueEstimate = (): ComputedRef<QueueEstimateText | null> => {
 
     return eta === null || averageDurationMs === null
       ? null
-      : queueEstimateText(eta, { openChecks, averageDurationMs, capacity: limits.capacity })
+      : queueEstimateText(eta, {
+          openChecks: checks.open.length,
+          concurrency: checks.concurrency,
+          averageDurationMs,
+          capacity: limits.capacity,
+        })
   })
 }

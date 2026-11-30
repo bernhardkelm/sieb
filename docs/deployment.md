@@ -518,7 +518,7 @@ spec:
         - port: metrics
 ```
 
-With Auto-check, also allow the worker pod on the worker port. Add this entry to `ingress`:
+With Auto-check, also allow the worker pods on the worker port. Add this entry to `ingress`:
 
 ```yaml
 - from:

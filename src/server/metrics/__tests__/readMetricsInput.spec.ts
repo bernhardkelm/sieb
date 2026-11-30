@@ -80,6 +80,7 @@ describe('readMetricsInput', () => {
           rate_limit: 0,
           overloaded: 0,
         },
+        workerReturns: 0,
         paused: false,
         workerOnline: null,
       },

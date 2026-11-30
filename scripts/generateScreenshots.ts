@@ -11,6 +11,7 @@ import { createPageDriver } from '#scripts/screenshots/chrome/pageDriver.ts'
 import { buildClient } from '#scripts/screenshots/sandbox/buildClient.ts'
 import { startSieb, type SiebSandbox } from '#scripts/screenshots/sandbox/startSieb.ts'
 import { readScreenshotOptions, USAGE } from '#scripts/screenshots/screenshotOptions.ts'
+import { sendHeartbeat } from '#scripts/screenshots/seed/seedChecks.ts'
 import { seedCredentials } from '#scripts/screenshots/seed/seedCredentials.ts'
 import { seedState } from '#scripts/screenshots/seed/seedState.ts'
 import { createSiebApi } from '#scripts/screenshots/seed/siebApi.ts'
@@ -78,10 +79,11 @@ const main = async (): Promise<void> => {
 
     const api = createSiebApi(sandbox)
     const seed = await seedState(api, OTHER_USER)
-    const beat = `/checks/${seed.runningCheckId}/heartbeat`
 
     heartbeat = setInterval(() => {
-      api.worker(beat, { phase: 'investigating' }).catch(() => undefined)
+      for (const check of seed.running) {
+        sendHeartbeat(api, check).catch(() => undefined)
+      }
     }, HEARTBEAT_MS)
     chrome = await launchChrome(chromeBinary, join(workDir, 'chrome'))
     mkdirSync(options.outDir, { recursive: true })

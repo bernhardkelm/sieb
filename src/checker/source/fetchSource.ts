@@ -57,13 +57,17 @@ export const fetchSource = async (
   let answer: SourceAnswer
 
   try {
-    answer = await deps.api.source(checkId, {
-      imageRef: repositoryOf(primary.claimRef),
-      sourceLabel: labels.sourceLabel,
-      revisionLabel: REVISION_PATTERN.test(labels.revisionLabel ?? '')
-        ? labels.revisionLabel
-        : null,
-    })
+    answer = await deps.api.source(
+      checkId,
+      {
+        imageRef: repositoryOf(primary.claimRef),
+        sourceLabel: labels.sourceLabel,
+        revisionLabel: REVISION_PATTERN.test(labels.revisionLabel ?? '')
+          ? labels.revisionLabel
+          : null,
+      },
+      deps,
+    )
   } catch (error) {
     if (deps.signal.aborted) {
       throw error

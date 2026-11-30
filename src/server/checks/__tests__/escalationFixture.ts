@@ -102,6 +102,7 @@ export const finish = (
     usage: null,
     reply: null,
     settings: reportOf(claim),
+    attempt: claim.attempt,
     ...fields,
   })
 

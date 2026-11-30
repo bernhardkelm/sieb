@@ -28,6 +28,9 @@ export interface CheckRow {
   run_settings: string | null
   host_list_hash: string | null
   limit_returns: number
+  attempt: number
+  worker_returns: number
+  returned_token_id: number | null
   tier: string | null
   escalated_from: number | null
   escalated_proposal_id: number | null
@@ -59,6 +62,9 @@ export interface StoredCheck {
   settings: StoredRunSettings | null // null before the claim and before schema step 23
   hostListHash: string | null
   limitReturns: number // times a Claude limit put it back into the queue
+  attempt: number // number of its current or last run
+  workerReturns: number // times a stopped or lost worker put it back into the queue
+  returnedTokenId: number | null // token of the last run a worker returned
   tier: CheckTier | null // null before the claim and before schema step 26
   escalates: Pick<CheckEscalation, 'checkId' | 'proposalId'> | null // set for an escalated check
   cancelReason: string | null // why sieb cancelled it
@@ -94,6 +100,9 @@ export const toStoredCheck = (row: CheckRow): StoredCheck => ({
   settings: row.run_settings === null ? null : (JSON.parse(row.run_settings) as StoredRunSettings),
   hostListHash: row.host_list_hash,
   limitReturns: row.limit_returns,
+  attempt: row.attempt,
+  workerReturns: row.worker_returns,
+  returnedTokenId: row.returned_token_id,
   tier: row.tier as CheckTier | null,
   escalates:
     row.escalated_from === null || row.escalated_proposal_id === null

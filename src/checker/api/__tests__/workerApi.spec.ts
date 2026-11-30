@@ -62,7 +62,11 @@ describe('createWorkerApi', () => {
     const header = setup(Response.json({ ...CLAIM, token: 'a\nb' })).api.claim()
     const missing = setup(Response.json({ ...CLAIM, checkId: 'x' })).api.claim()
 
-    await expect(flag).rejects.toMatchObject({ message: 'invalid claim: imageRef', checkId: 7 })
+    await expect(flag).rejects.toMatchObject({
+      message: 'invalid claim: imageRef',
+      checkId: 7,
+      attempt: 2,
+    })
     await expect(header).rejects.toMatchObject({ message: 'invalid claim: token' })
     await expect(missing).rejects.toBeInstanceOf(InvalidClaimError)
     await expect(missing).rejects.toMatchObject({ checkId: null })
@@ -71,18 +75,28 @@ describe('createWorkerApi', () => {
   it('maps a 409 heartbeat to abort and posts the phase', async () => {
     const { api, fetch } = setup(new Response(null, { status: 409 }))
 
-    expect(await api.heartbeat(7, { phase: 'investigating' })).toBe('abort')
+    expect(await api.heartbeat(7, { phase: 'investigating', attempt: 2 })).toBe('abort')
     expect(fetch).toHaveBeenCalledWith(
       'http://sieb:3101/worker/checks/7/heartbeat',
-      expect.objectContaining({ body: '{"phase":"investigating"}' }),
+      expect.objectContaining({ body: '{"phase":"investigating","attempt":2}' }),
     )
     expect(
-      await setup(new Response(null, { status: 204 })).api.heartbeat(7, { phase: 'preparing' }),
+      await setup(new Response(null, { status: 204 })).api.heartbeat(7, {
+        phase: 'preparing',
+        attempt: 2,
+      }),
     ).toBe('ok')
   })
 
   it('posts the result and accepts a 409 for an already closed check', async () => {
-    const result = { status: 'done' as const, error: null, durationMs: 1, usage: null, reply: null }
+    const result = {
+      status: 'done' as const,
+      error: null,
+      durationMs: 1,
+      usage: null,
+      reply: null,
+      attempt: 2,
+    }
 
     await expect(
       setup(new Response(null, { status: 204 })).api.result(7, result),
@@ -97,21 +111,30 @@ describe('createWorkerApi', () => {
 
   it('maps a 404 heartbeat to abort, the check no longer exists', async () => {
     expect(
-      await setup(new Response(null, { status: 404 })).api.heartbeat(7, { phase: 'preparing' }),
+      await setup(new Response(null, { status: 404 })).api.heartbeat(7, {
+        phase: 'preparing',
+        attempt: 2,
+      }),
     ).toBe('abort')
     await expect(
-      setup(new Response(null, { status: 500 })).api.heartbeat(7, { phase: 'preparing' }),
+      setup(new Response(null, { status: 500 })).api.heartbeat(7, {
+        phase: 'preparing',
+        attempt: 2,
+      }),
     ).rejects.toThrow('500')
   })
 
-  it('fails a 200 claim that is no JSON with the check id it names', async () => {
-    const named = setup(new Response('{"checkId": 12, "prompt": "cut', { status: 200 })).api.claim()
+  it('fails a 200 claim that is no JSON with the check id and attempt it names', async () => {
+    const named = setup(
+      new Response('{"checkId": 12, "attempt": 3, "prompt": "cut', { status: 200 }),
+    ).api.claim()
     const anonymous = setup(new Response('<html>proxy error</html>', { status: 200 })).api.claim()
 
     await expect(named).rejects.toMatchObject({
       message: 'invalid claim: body is no JSON',
       checkId: 12,
+      attempt: 3,
     })
-    await expect(anonymous).rejects.toMatchObject({ checkId: null })
+    await expect(anonymous).rejects.toMatchObject({ checkId: null, attempt: null })
   })
 })

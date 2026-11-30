@@ -73,22 +73,22 @@ describe('usage days', () => {
 })
 
 describe('usageTotalsOf', () => {
-  it('adds the usage and run time of stopped runs, not to the checks and the average', () => {
+  it('adds the usage and run time of stopped runs and cancelled checks, not to the checks and the average', () => {
     expect(
       usageTotalsOf([
         buildStoppedRun({ durationMs: 10_000 }),
         buildRun({ durationMs: 60_000 }),
         buildRun({ kind: 'failed', outcome: 'failed', durationMs: 30_000, usage: null }),
-        buildRun({ kind: 'cancelled', outcome: 'cancelled', durationMs: 5_000, usage: null }),
+        buildRun({ kind: 'cancelled', outcome: null, durationMs: 5_000 }),
       ]),
     ).toEqual({
-      checks: 3,
+      checks: 2,
       stoppedRuns: 1,
-      withUsage: 2,
-      inputTokens: 20,
-      outputTokens: 40,
-      cacheTokens: 60,
-      costUsd: 1,
+      withUsage: 3,
+      inputTokens: 30,
+      outputTokens: 60,
+      cacheTokens: 90,
+      costUsd: 1.5,
       runtimeMs: 105_000,
       averageDurationMs: 45_000,
     })
@@ -132,9 +132,22 @@ describe('splitUsage', () => {
       unsure: 0,
       noProposal: 0,
       failed: 1,
-      cancelled: 0,
     })
     expect(groups[1]).toMatchObject({ costUsd: 1, outcomes: { unsure: 1 } })
+  })
+
+  it('leaves out a group of checks cancelled before they used anything', () => {
+    const cancelled = { kind: 'cancelled', outcome: null, usage: null } as const
+
+    expect(
+      splitUsage(
+        [
+          buildRun({ ...cancelled, effort: null, started: false, durationMs: null }),
+          buildRun({ ...cancelled, effort: 'low', durationMs: 5_000 }),
+        ],
+        'effort',
+      ).map(({ key, checks, runtimeMs }) => [key, checks, runtimeMs]),
+    ).toEqual([['low', 0, 5_000]])
   })
 
   it('keeps the tiers in their order and counts the escalated checks', () => {
@@ -174,6 +187,6 @@ describe('outcomeOfRun', () => {
     expect(outcomeOfRun('done', 'inconclusive', 'high')).toBe('unsure')
     expect(outcomeOfRun('done', null, null)).toBe('noProposal')
     expect(outcomeOfRun('failed', 'accepted', 'high')).toBe('failed')
-    expect(outcomeOfRun('cancelled', null, null)).toBe('cancelled')
+    expect(outcomeOfRun('cancelled', null, null)).toBeNull()
   })
 })

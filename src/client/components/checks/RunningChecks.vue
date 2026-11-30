@@ -8,9 +8,13 @@ import CheckLink from '@/components/checks/CheckLink.vue'
 import BaseButton from '@/components/common/BaseButton.vue'
 import SectionHeading from '@/components/common/SectionHeading.vue'
 import StatusDot from '@/components/common/StatusDot.vue'
+import { cancelCheckLabel } from '@/format/cancelCheckLabel'
+import { runningCountText } from '@/format/runningCountText'
 
 const props = defineProps<{
-  check: CheckView | null
+  checks: CheckView[]
+  /** Checks that may run at once */
+  concurrency: number
   workerOnline: boolean
   paused: boolean
 }>()
@@ -30,7 +34,11 @@ const idleText = computed(() => {
 
 <template>
   <section class="check-section" aria-labelledby="checks-running">
-    <SectionHeading id="checks-running" :level="2">
+    <SectionHeading
+      id="checks-running"
+      :level="2"
+      :count="runningCountText(checks.length, concurrency)"
+    >
       Running
       <template #aside>
         <span class="worker" :class="{ online: workerOnline }" data-worker>
@@ -39,8 +47,8 @@ const idleText = computed(() => {
         </span>
       </template>
     </SectionHeading>
-    <div v-if="check" class="items">
-      <div class="item">
+    <ul v-if="checks.length > 0" class="items">
+      <li v-for="check in checks" :key="check.id" class="item" :data-check-id="check.id">
         <CheckFinding :check="check" />
         <CheckLink :check-id="check.id" :vuln-id="check.vulnId" />
         <CheckChip :check="check" focusable />
@@ -52,13 +60,13 @@ const idleText = computed(() => {
         </span>
         <BaseButton
           class="push"
-          :aria-label="`Cancel the running check of ${check.vulnId}`"
+          :aria-label="cancelCheckLabel(check)"
           @click="$emit('cancel', check)"
         >
           Cancel
         </BaseButton>
-      </div>
-    </div>
+      </li>
+    </ul>
     <p v-else class="none">
       {{ idleText }}
     </p>

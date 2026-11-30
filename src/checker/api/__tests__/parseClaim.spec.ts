@@ -31,6 +31,20 @@ describe('parseClaim', () => {
     expect(rejected({ imageRef: 'registry:5000/team/app:1.2', imageDigest: DIGEST })).toBeNull()
   })
 
+  it('needs the attempt of the run', () => {
+    expect(rejected({ attempt: 0 })).toBeNull()
+    expect(rejected({ attempt: 12 })).toBeNull()
+    for (const attempt of [undefined, null, -1, 1.5, '1', 2 ** 53]) {
+      expect(rejected({ attempt })).toBe('attempt')
+    }
+    expect(() => parseClaim({ ...CLAIM, attempt: '1' })).toThrow(
+      expect.objectContaining({ checkId: 7, attempt: null }),
+    )
+    expect(() => parseClaim({ ...CLAIM, token: '' })).toThrow(
+      expect.objectContaining({ checkId: 7, attempt: 2 }),
+    )
+  })
+
   it('refuses the whole claim for unsafe settings', () => {
     const settings = { model: null, effort: null, webHosts: null }
 

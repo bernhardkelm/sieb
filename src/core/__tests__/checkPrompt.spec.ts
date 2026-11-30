@@ -51,11 +51,26 @@ describe('checkTimeoutError', () => {
 
   it('allows two minutes between heartbeats and a minute past the timeout', () => {
     expect(checkTimeoutError({ startedAt: started, heartbeatAt: started }, at(120), 600)).toBeNull()
-    expect(checkTimeoutError({ startedAt: started, heartbeatAt: started }, at(121), 600)).toMatch(
-      /heartbeat/,
-    )
+    expect(checkTimeoutError({ startedAt: started, heartbeatAt: started }, at(121), 600)).toEqual({
+      kind: 'lost',
+    })
     expect(
       checkTimeoutError({ startedAt: started, heartbeatAt: at(650).toISOString() }, at(661), 600),
-    ).toMatch(/600 seconds/)
+    ).toEqual({
+      kind: 'timed_out',
+      error: 'Timed out: the check ran longer than 600 seconds.',
+    })
+  })
+
+  it('counts a check without heartbeats as lost, also past its timeout', () => {
+    const lastBeat = (seconds: number) => ({
+      startedAt: started,
+      heartbeatAt: at(seconds).toISOString(),
+    })
+
+    expect(checkTimeoutError(lastBeat(600), at(5000), 600)?.kind).toBe('lost')
+    expect(checkTimeoutError(lastBeat(540), at(661), 600)?.kind).toBe('lost')
+    expect(checkTimeoutError(lastBeat(541), at(661), 600)?.kind).toBe('timed_out')
+    expect(checkTimeoutError(lastBeat(541), at(660), 600)).toBeNull()
   })
 })

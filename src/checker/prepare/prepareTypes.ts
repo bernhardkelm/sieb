@@ -33,10 +33,11 @@ export interface PrepareAnswer {
   source: SourceOutcome
 }
 
-/** POST /prepare answer with status 422: the check fails with this reason */
+/** POST /prepare answer with status 422: the check fails with this reason, unless the fetcher stopped */
 export interface PrepareError {
   error: string // short reason, no secrets
   pulled: PulledImage[] // the resolved primary image when known, for the pulled note
+  stopped: boolean // the fetcher stopped, the check itself did not fail
 }
 
 /** POST /release body: the checker is done with the workspace of a check */
@@ -58,5 +59,5 @@ export interface WorkspacePreparer {
     context: ToolContext,
     onPulled: (images: PulledImage[]) => void, // called with the primary image once it is exported
   ) => Promise<PreparedCheck>
-  release: (checkId: number) => Promise<void> // removes the workspace, never throws
+  release: (checkId: number, signal: AbortSignal) => Promise<void> // removes the workspace until the signal fires, never throws
 }

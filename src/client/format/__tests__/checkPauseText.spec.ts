@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
 import type { CheckPause } from '#core/usageLimit.ts'
-import { limitReturnsText, pauseDetail, pauseText, resumeText } from '@/format/checkPauseText'
+import { pauseDetail, pauseText, resumeText } from '@/format/checkPauseText'
 
 const NOW = new Date(2026, 5, 1, 12, 0)
 
@@ -38,13 +38,15 @@ describe('pause texts', () => {
     expect(pauseText(estimated, NOW)).toBe(
       `Paused: Claude API overloaded, resumes about ${TIME.format(LATER)} (estimated)`,
     )
-    expect(pauseDetail(estimated)).toContain('no reset time')
-    expect(pauseDetail(pause(LATER, { limit: 'weekly' }))).toContain('weekly limit')
+    expect(pauseDetail(estimated, 0)).toContain('no reset time')
+    expect(pauseDetail(pause(LATER, { limit: 'weekly' }), 0)).toContain('weekly limit')
   })
 
-  it('counts the returns', () => {
-    expect(limitReturnsText(0)).toBeNull()
-    expect(limitReturnsText(1)).toBe('returned to the queue, usage limit, once')
-    expect(limitReturnsText(3)).toBe('returned to the queue, usage limit, 3 times')
+  it('says that running checks finish', () => {
+    expect(pauseDetail(pause(LATER), 0)).not.toContain('running')
+    expect(pauseDetail(pause(LATER), 1)).toContain(
+      'The running check finishes. Queued checks start again on their own.',
+    )
+    expect(pauseDetail(pause(LATER), 2)).toContain('The 2 running checks finish. ')
   })
 })

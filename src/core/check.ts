@@ -54,6 +54,7 @@ export interface CheckView {
   escalates: CheckEscalation | null // set for an escalated check
   escalatedTo: number | null // escalated check this one was followed by
   limitReturns: number // times a Claude limit put the check back into the queue
+  workerReturns: number // times a stopped or lost worker put the check back into the queue
   proposalId: number | null // proposal filed with the check's token, if any
   proposalVerdict: ProposalVerdict | null // verdict of that proposal
   proposalState: ProposalState | null // what became of that proposal
@@ -86,7 +87,8 @@ export interface ChecksResponse {
   enabled: boolean
   workerOnline: boolean // a worker reached sieb within WORKER_ONLINE_MS
   pause: CheckPause | null // claims wait for a Claude limit, null while they do not
-  running: CheckView | null
+  concurrency: number // checks that may run at once
+  running: CheckView[]
   queued: CheckView[] // queue order
   recent: CheckView[] // finished or cancelled, newest first, at most MAX_RECENT_CHECKS
   retentionDays?: number | null // days an ended check is kept, null while checks are off, the server always sets it

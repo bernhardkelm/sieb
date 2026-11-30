@@ -6,12 +6,12 @@ import UsageSplit from '@/components/checkUsage/UsageSplit.vue'
 import { escalatedText, outcomeShare } from '@/components/checkUsage/usageSplit'
 
 const GROUP = buildUsageGroup({
-  checks: 11,
+  checks: 10,
   stoppedRuns: 2,
   outputTokens: 900,
   costUsd: 2,
   averageDurationMs: 65_000,
-  outcomes: { proposal: 6, unsure: 3, noProposal: 0, failed: 1, cancelled: 1 },
+  outcomes: { proposal: 6, unsure: 3, noProposal: 0, failed: 1 },
 })
 const SPLITS = {
   ...buildUsageOverview().splits,
@@ -19,14 +19,14 @@ const SPLITS = {
 }
 
 describe('outcomeShare', () => {
-  it('leaves cancelled checks out and is null without any other', () => {
+  it('is the share of the checks, null without one', () => {
     expect(outcomeShare(GROUP, 'unsure')).toBe(0.3)
     expect(outcomeShare(buildUsageGroup(), 'unsure')).toBeNull()
   })
 })
 
 describe('escalatedText', () => {
-  it('is the share of all ended checks, none for the escalated checks themselves', () => {
+  it('is the share of all checks, none for the escalated checks themselves', () => {
     expect(escalatedText(buildUsageGroup({ key: 'rest', checks: 20, escalated: 5 }))).toBe(
       '25% (5)',
     )
@@ -62,7 +62,7 @@ describe('UsageSplit', () => {
 
     expect(rows[0]).toEqual([
       'claude-opus',
-      '11',
+      '10',
       '2',
       '900',
       '$2.00',

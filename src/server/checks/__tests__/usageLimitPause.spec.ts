@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest'
 
-import type { WorkerClaim, WorkerResult } from '#core/workerProtocol.ts'
+import type { WorkerClaim, WorkerResult, WorkerResultParts } from '#core/workerProtocol.ts'
 import { WORKER_ONLINE_MS } from '#core/checkLimits.ts'
 import { DAY_MS, HOUR_MS, MINUTE_MS } from '#core/timeUnits.ts'
 import { MIN_PAUSE_MS, RESET_MARGIN_MS, type ReportedLimit } from '#core/usageLimit.ts'
@@ -29,25 +29,28 @@ const USAGE = {
 }
 
 /**
- * Builds a limited result.
+ * Builds a limited result of a claimed run.
+ * @param {WorkerClaim} claim - Claim
  * @param {Partial<ReportedLimit>} limit - Limit fields to set
- * @param {Partial<WorkerResult>} fields - Result fields to set
  * @returns {WorkerResult} - Result, a session limit without reset time by default
  */
-const limited = (
-  limit: Partial<ReportedLimit> = {},
-  fields: Partial<WorkerResult> = {},
-): WorkerResult => ({
+const limited = ({ attempt }: WorkerClaim, limit: Partial<ReportedLimit> = {}): WorkerResult => ({
   status: 'limited',
   error: "You've hit your session limit",
   durationMs: 5000,
   usage: USAGE,
   reply: null,
   limit: { kind: 'session', resetsAt: null, ...limit },
-  ...fields,
+  attempt,
 })
 
-const DONE: WorkerResult = { status: 'done', error: null, durationMs: 1, usage: null, reply: null }
+const DONE = {
+  status: 'done',
+  error: null,
+  durationMs: 1,
+  usage: null,
+  reply: null,
+} as const satisfies WorkerResultParts & { durationMs: number }
 
 /**
  * Queues the public findings and claims the first one.
@@ -66,8 +69,8 @@ describe('limited result', () => {
     const { context, db, advance, logs } = fixture
     const claim = start(fixture)
 
-    expect(claim.attempt).toBe(0)
-    expect(recordResult(context, claim.checkId, limited({ resetsAt: RESET }))).toBe('ok')
+    expect(claim.attempt).toBe(1)
+    expect(recordResult(context, claim.checkId, limited(claim, { resetsAt: RESET }))).toBe('ok')
     expect(getCheck(db, claim.checkId)).toMatchObject({
       state: 'queued',
       phase: null,
@@ -98,7 +101,7 @@ describe('limited result', () => {
     advance(1)
     const again = claimForWorker(context)
 
-    expect(again).toMatchObject({ checkId: claim.checkId, attempt: 1 })
+    expect(again).toMatchObject({ checkId: claim.checkId, attempt: 2 })
     expect(again?.token).not.toBe(claim.token)
     expect(pausedSeconds(context)).toBeNull()
     expect(readChecks(context).pause).toBeNull()
@@ -108,10 +111,11 @@ describe('limited result', () => {
     const fixture = checkFixture()
     const claim = start(fixture)
 
-    recordResult(fixture.context, claim.checkId, limited({ resetsAt: RESET }))
+    recordResult(fixture.context, claim.checkId, limited(claim, { resetsAt: RESET }))
     expect(fixture.db.prepare('SELECT * FROM check_limit_hits').all()).toEqual([
       {
         id: 1,
+        echo: 0,
         hit_at: START.toISOString(),
         check_id: claim.checkId,
         limit_kind: 'session',
@@ -145,7 +149,7 @@ describe('limited result', () => {
     const claim = start(fixture)
     const resetsAt = new Date(START.getTime() + offset).toISOString()
 
-    recordResult(fixture.context, claim.checkId, limited({ resetsAt }))
+    recordResult(fixture.context, claim.checkId, limited(claim, { resetsAt }))
     expect(pausedSeconds(fixture.context)).toBe(1800)
     expect(readChecks(fixture.context).pause?.estimated).toBe(true)
   })
@@ -157,7 +161,7 @@ describe('limited result', () => {
     let claim = start(fixture)
 
     for (let run = 0; run < 4; run += 1) {
-      recordResult(context, claim.checkId, limited())
+      recordResult(context, claim.checkId, limited(claim))
       waits.push(pausedSeconds(context))
       advance((pausedSeconds(context) ?? 0) * 1000)
       claim = claimForWorker(context)!
@@ -165,13 +169,13 @@ describe('limited result', () => {
 
     expect(waits).toEqual([1800, 3600, 7200, 7200])
     // the first check went behind the second after its third return
-    expect(claim.attempt).toBe(1)
+    expect(claim.attempt).toBe(2)
 
     advance(1000)
-    recordResult(context, claim.checkId, DONE)
+    recordResult(context, claim.checkId, { ...DONE, attempt: claim.attempt })
     claim = claimForWorker(context)!
     advance(1000)
-    recordResult(context, claim.checkId, limited())
+    recordResult(context, claim.checkId, limited(claim))
     expect(pausedSeconds(context)).toBe(1800)
   })
 
@@ -180,14 +184,19 @@ describe('limited result', () => {
     const { context, advance } = fixture
     const claim = start(fixture)
 
-    recordResult(context, claim.checkId, limited())
+    recordResult(context, claim.checkId, limited(claim))
     advance(1800_000)
-    recordResult(context, claimForWorker(context)!.checkId, {
+    const failing = claimForWorker(context)!
+
+    recordResult(context, failing.checkId, {
       ...DONE,
+      attempt: failing.attempt,
       status: 'failed',
       error: 'no image',
     })
-    recordResult(context, claimForWorker(context)!.checkId, limited())
+    const next = claimForWorker(context)!
+
+    recordResult(context, next.checkId, limited(next))
     expect(pausedSeconds(context)).toBe(3600)
   })
 
@@ -199,7 +208,7 @@ describe('limited result', () => {
     const proposal = insertTokenProposal(db, { tokenId, proposedBy: 'alice' })
 
     advance(1000)
-    recordResult(context, claim.checkId, limited())
+    recordResult(context, claim.checkId, limited(claim))
     expect(getCheck(db, claim.checkId)).toMatchObject({
       state: 'done',
       proposalId: proposal,
@@ -215,7 +224,7 @@ describe('limited result', () => {
     const next = claimForWorker(context)!
 
     expect(next.checkId).not.toBe(claim.checkId)
-    recordResult(context, next.checkId, limited())
+    recordResult(context, next.checkId, limited(next))
     expect(pausedSeconds(context)).toBe(3600)
   })
 
@@ -225,7 +234,7 @@ describe('limited result', () => {
     const claim = start(fixture)
 
     cancelForUser(context, 'bob', claim.checkId)
-    expect(recordResult(context, claim.checkId, limited())).toBe('not_running')
+    expect(recordResult(context, claim.checkId, limited(claim))).toBe('not_running')
     expect(getCheck(db, claim.checkId)).toMatchObject({ state: 'cancelled', limitReturns: 0 })
     expect(pausedSeconds(context)).toBeNull()
   })
@@ -235,7 +244,7 @@ describe('limited result', () => {
     const { context, db } = fixture
     const claim = start(fixture)
 
-    recordResult(context, claim.checkId, limited())
+    recordResult(context, claim.checkId, limited(claim))
     expect(cancelForUser(context, 'bob', claim.checkId)).toBe('cancelled')
     expect(getCheck(db, claim.checkId)?.state).toBe('cancelled')
   })
@@ -244,11 +253,13 @@ describe('limited result', () => {
     const fixture = checkFixture()
     const { context, db } = fixture
     const claim = start(fixture)
-    const result = limited({}, { attempt: claim.attempt })
+    const result = limited(claim)
 
     recordResult(context, claim.checkId, result)
     expect(recordResult(context, claim.checkId, result)).toBe('not_running')
-    expect(recordHeartbeat(context, claim.checkId, 'reporting')).toBe('not_running')
+    expect(
+      recordHeartbeat(context, claim.checkId, { phase: 'reporting', attempt: claim.attempt }),
+    ).toBe('not_running')
     resumeForUser(context, 'alice')
     expect(claimForWorker(context)?.checkId).toBe(claim.checkId)
     expect(recordResult(context, claim.checkId, result)).toBe('not_running')
@@ -263,7 +274,7 @@ describe('pause', () => {
     const claim = start(fixture)
     const resetsAt = new Date(START.getTime() + 1).toISOString()
 
-    recordResult(context, claim.checkId, limited({ resetsAt }))
+    recordResult(context, claim.checkId, limited(claim, { resetsAt }))
     expect(pausedSeconds(context)).toBe(MIN_PAUSE_MS / 1000)
     expect(readChecks(context).pause).toMatchObject({ estimated: false })
     advance(MIN_PAUSE_MS - 1)
@@ -277,14 +288,14 @@ describe('pause', () => {
     const { context, db, advance } = fixture
     const claim = start(fixture)
 
-    recordResult(context, claim.checkId, limited())
+    recordResult(context, claim.checkId, limited(claim))
     const restarted = createCheckContext({
       db,
       clock: context.clock,
       log: () => {},
       publicRegistries: context.publicRegistries,
       publicUrl: 'https://sieb.example.com',
-      config: { timeoutSeconds: 1200, maxTurns: 60 },
+      config: { timeoutSeconds: 1200, maxTurns: 60, concurrency: 1 },
     })
 
     expect(claimForWorker(restarted)).toBeNull()
@@ -302,7 +313,7 @@ describe('pause', () => {
     const claim = start(fixture)
     const resetsAt = new Date(START.getTime() + 5 * DAY_MS).toISOString()
 
-    recordResult(context, claim.checkId, limited({ kind: 'weekly', resetsAt }))
+    recordResult(context, claim.checkId, limited(claim, { kind: 'weekly', resetsAt }))
     advance(4 * DAY_MS)
     expect(readChecks(context).queued).toHaveLength(2)
     expect(getCheck(db, claim.checkId)?.state).toBe('queued')
@@ -312,7 +323,9 @@ describe('pause', () => {
     const fixture = checkFixture()
     const { context, advance } = fixture
 
-    recordResult(context, start(fixture).checkId, limited())
+    const claim = start(fixture)
+
+    recordResult(context, claim.checkId, limited(claim))
     advance(WORKER_ONLINE_MS + 60_000)
     expect(readChecks(context).workerOnline).toBe(false)
     context.presence.seen(context.clock())
@@ -325,7 +338,7 @@ describe('pause', () => {
     const { context, db, logs } = fixture
     const claim = start(fixture)
 
-    recordResult(context, claim.checkId, limited({ resetsAt: RESET }))
+    recordResult(context, claim.checkId, limited(claim, { resetsAt: RESET }))
     resumeForUser(context, 'bob')
     expect(logs.at(-1)).toContain('checks resumed: by="bob"')
     expect(db.prepare('SELECT resumed_at, resumed_by FROM check_limit_hits').get()).toEqual({
