@@ -1,0 +1,26 @@
+.home-section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.rows {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  border: var(--border-width) solid var(--color-border);
+  border-radius: var(--radius);
+  background: var(--color-surface);
+  list-style: none;
+}
+
+.rows > li + li {
+  border-top: var(--border-width) solid var(--color-border);
+}
+
+.empty {
+  color: var(--color-text-muted);
+}

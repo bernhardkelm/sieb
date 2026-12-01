@@ -13,7 +13,9 @@ declare module 'vue-router' {
 export const routes: RouteRecordRaw[] = [
   {
     path: '/',
-    redirect: { name: HOME_ROUTE },
+    name: ROUTE_NAMES.HOME,
+    component: () => import('@/views/HomeView.vue'),
+    meta: { title: 'Home' },
   },
   {
     path: '/inbox',
@@ -90,6 +92,6 @@ export const routes: RouteRecordRaw[] = [
   },
   {
     path: '/:pathMatch(.*)*',
-    redirect: { name: ROUTE_NAMES.TRIAGE, params: {} },
+    redirect: { name: HOME_ROUTE, params: {} },
   },
 ]

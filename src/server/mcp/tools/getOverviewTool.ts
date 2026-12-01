@@ -85,10 +85,16 @@ export const registerGetOverviewTool = (
     },
     () => {
       const now = deps.clock()
+      const {
+        toPatch: _toPatch,
+        waitingUpstream: _waitingUpstream,
+        undecided: _undecided,
+        ...stats
+      } = readOverviewStats(deps.db, now)
       const feed = deps.kevSource === 'cisa' ? readKevFeedStatus(deps.db, now) : null
 
       return toolResult({
-        stats: readOverviewStats(deps.db, now),
+        stats,
         lastSync: readLastSync(deps.db),
         kevSource: deps.kevSource,
         kevCatalog: feed

@@ -92,6 +92,10 @@ const syntheticStats = (current: OverviewStats, t: number, noise: () => number):
   const decided = (count: number): number =>
     Math.round(open * lerp(share(count) * 0.2, share(count), triaged))
   const notAffected = Math.min(open - inbox, decided(current.notAffected))
+  const accepted = Math.min(open - inbox - notAffected, decided(current.accepted))
+  const openWork = open - notAffected - accepted
+  const toPatch = Math.min(openWork, decided(current.toPatch))
+  const waitingUpstream = Math.min(openWork - toPatch, decided(current.waitingUpstream))
 
   return {
     open,
@@ -100,7 +104,10 @@ const syntheticStats = (current: OverviewStats, t: number, noise: () => number):
     public: Math.min(open, Math.round(open * share(current.public) * jitter())),
     bySeverity,
     notAffected,
-    accepted: Math.min(open - inbox - notAffected, decided(current.accepted)),
+    accepted,
+    toPatch,
+    waitingUpstream,
+    undecided: openWork - toPatch - waitingUpstream,
     fixPlanned: Math.round(lerp(0, current.fixPlanned, triaged)),
     reopened: t >= 0.8 ? current.reopened : 0,
     activeDecisions: Math.round(

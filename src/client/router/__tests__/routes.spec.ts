@@ -22,10 +22,17 @@ const loadAt = async (path: string): Promise<Router> => {
 }
 
 describe('routes', () => {
-  it('opens Triage at the root and for unknown paths, the Inbox on its own path', async () => {
-    expect((await loadAt('/')).currentRoute.value.name).toBe(ROUTE_NAMES.TRIAGE)
-    expect((await loadAt('/nowhere')).currentRoute.value.name).toBe(ROUTE_NAMES.TRIAGE)
+  it('opens Home at the root and for unknown paths, the Inbox on its own path', async () => {
+    expect((await loadAt('/')).currentRoute.value.name).toBe(ROUTE_NAMES.HOME)
+    expect((await loadAt('/nowhere')).currentRoute.value.name).toBe(ROUTE_NAMES.HOME)
     expect((await loadAt('/inbox')).currentRoute.value.name).toBe(ROUTE_NAMES.INBOX)
+  })
+
+  it('keeps the finding of a link to the root', async () => {
+    const route = (await loadAt('/?finding=3')).currentRoute.value
+
+    expect(route.name).toBe(ROUTE_NAMES.HOME)
+    expect(route.query.finding).toBe('3')
   })
 
   it('sends a 0.1.0 finding link on the inbox to Triage with its query', async () => {

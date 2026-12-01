@@ -77,6 +77,7 @@ export const KEYBOARD_HINTS: Record<RouteName, KeyboardHint[]> = {
   [ROUTE_NAMES.CHECKS]: [{ keys: ['Enter'], label: 'Open check' }, SEARCH, SYNC],
   [ROUTE_NAMES.CHECK]: [{ keys: ['Esc'], label: 'Close' }, SEARCH, SYNC],
   [ROUTE_NAMES.CHECK_SETTINGS]: [SYNC],
+  [ROUTE_NAMES.HOME]: [SYNC],
   [ROUTE_NAMES.ACCESS]: [SYNC],
 }
 

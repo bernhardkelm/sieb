@@ -12,6 +12,9 @@ const CURRENT: OverviewStats = {
   bySeverity: { critical: 6, high: 24, medium: 30, low: 15, unknown: 5 },
   notAffected: 14,
   accepted: 6,
+  toPatch: 20,
+  waitingUpstream: 8,
+  undecided: 32,
   fixPlanned: 4,
   reopened: 1,
   activeDecisions: 12,
@@ -55,6 +58,9 @@ describe('generateMockStatsHistory', () => {
       expect(severities.every((count) => count >= 0)).toBe(true)
       expect(stats.inbox + (stats.notAffected ?? 0) + (stats.accepted ?? 0)).toBeLessThanOrEqual(
         stats.open,
+      )
+      expect((stats.toPatch ?? 0) + (stats.waitingUpstream ?? 0) + (stats.undecided ?? 0)).toBe(
+        stats.open - (stats.notAffected ?? 0) - (stats.accepted ?? 0),
       )
       expect(stats.kev).toBeLessThanOrEqual(stats.open)
       expect(stats.public).toBeLessThanOrEqual(stats.open)

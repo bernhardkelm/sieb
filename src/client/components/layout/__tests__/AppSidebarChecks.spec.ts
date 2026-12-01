@@ -70,7 +70,7 @@ afterEach(() => {
 })
 
 describe('AppSidebar checks', () => {
-  it('lists Checks on key 6 with the open checks as a badge while Auto-check is on', async () => {
+  it('lists Checks on key 7 with the open checks as a badge while Auto-check is on', async () => {
     vi.mocked(fetchChecks).mockResolvedValue(
       buildChecksResponse({
         running: [buildCheck({ id: 1, state: 'running', position: null })],
@@ -81,7 +81,7 @@ describe('AppSidebar checks', () => {
     const checks = sidebar.findAll('.nav .link').at(-1)!
 
     expect(checks.find('.label').text()).toBe('Checks')
-    expect(checks.attributes('aria-keyshortcuts')).toBe('6')
+    expect(checks.attributes('aria-keyshortcuts')).toBe('7')
     expect(checks.get('.badge').text()).toBe('3 open')
   })
 

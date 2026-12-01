@@ -1,0 +1,11 @@
+.patch {
+  --work-color: var(--color-work-patch);
+}
+
+.upstream {
+  --work-color: var(--color-work-upstream);
+}
+
+.undecided {
+  --work-color: var(--color-work-undecided);
+}

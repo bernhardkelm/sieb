@@ -94,6 +94,33 @@
   --color-usage-limit: var(--color-warning);
   --color-sparkline-fill: color-mix(in srgb, var(--color-accent) 10%, transparent);
 
+  /* open work, undecided is a neutral that differs in lightness */
+  --color-work-patch: var(--color-accent);
+  --color-work-upstream: light-dark(#13a08c, #17a98f);
+  --color-work-undecided: light-dark(#565c67, #666c77);
+  --work-area-strength: 22%;
+
+  /* risk grid, accent shades from low to high risk, -ink keeps the count at 4.5:1 */
+  --color-risk-1: light-dark(
+    color-mix(in srgb, var(--color-accent) 46%, var(--paper)),
+    color-mix(in srgb, var(--color-accent) 44%, var(--paper))
+  );
+  --color-risk-2: light-dark(
+    color-mix(in srgb, var(--color-accent) 60%, var(--paper)),
+    color-mix(in srgb, var(--color-accent) 64%, var(--paper))
+  );
+  --color-risk-3: light-dark(
+    color-mix(in srgb, var(--color-accent) 76%, var(--paper)),
+    color-mix(in srgb, var(--color-accent) 85%, var(--paper))
+  );
+  --color-risk-4: var(--color-accent);
+  --color-risk-5: color-mix(in srgb, var(--color-accent) 72%, var(--ink));
+  --color-risk-1-ink: light-dark(#0b0b0b, #ffffff);
+  --color-risk-2-ink: light-dark(#0b0b0b, #ffffff);
+  --color-risk-3-ink: #0b0b0b;
+  --color-risk-4-ink: light-dark(#ffffff, #0b0b0b);
+  --color-risk-5-ink: light-dark(#ffffff, #0b0b0b);
+
   /* typography */
   --font-sans:
     Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto,
@@ -108,6 +135,7 @@
   --font-size-md: calc(var(--font-size-unit) * 13); /* base */
   --font-size-lg: calc(var(--font-size-unit) * 15);
   --font-size-xl: calc(var(--font-size-unit) * 18);
+  --font-size-hero: calc(var(--font-size-unit) * 48);
   --line-height-tight: 1.25;
   --line-height-body: 1.45;
   --letter-spacing-caps: 0.04em;
@@ -163,6 +191,7 @@
   --dialog-top: 12vh;
   --dialog-top-alert: 20vh;
   --content-max-width: calc(var(--space-base) * 240);
+  --wide-max-width: calc(var(--space-base) * 320);
   --prose-max-width: calc(var(--space-base) * 150);
   --toast-width: calc(var(--space-base) * 90);
   --toast-bar-height: calc(var(--space-base) * 0.75);
@@ -203,6 +232,11 @@
   --usage-bar-gap: 2px; /* surface gap between the bars of two days */
   --usage-bar-max-width: calc(var(--space-base) * 6);
   --usage-mark-size: calc(var(--space-base) * 2);
+  --home-plot-height: calc(var(--space-base) * 30);
+  --home-column-width: calc(var(--space-base) * 5);
+  --home-kind-width: calc(var(--space-base) * 18);
+  --heat-cell-height: calc(var(--space-base) * 11);
+  --mark-gap: 2px; /* surface gap between touching marks */
   --severity-bar-height: calc(var(--space-base) * 2);
   --severity-bar-gap: 2px; /* surface gap between segments */
   --sheet-max-height: 85dvh;

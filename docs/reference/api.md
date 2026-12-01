@@ -10,7 +10,7 @@ On this page:
 - [Request rules](#request-rules): the checks every request passes
 - [Route index](#route-index)
 - [Findings](#findings), [Images and CVEs](#images-and-cves), [Decisions](#decisions)
-- [Sync and stats](#sync-and-stats), [Labels](#labels), [Inbox](#inbox), [Proposals](#proposals)
+- [Sync and stats](#sync-and-stats), [Home](#home), [Labels](#labels), [Inbox](#inbox), [Proposals](#proposals)
 - [Image access](#image-access), [Tokens and Claude connection](#tokens-and-claude-connection)
 - [Checks](#checks), [Auto-check settings](#auto-check-settings), [Access credentials](#access-credentials)
 - [Login routes](#login-routes), [Metrics](#metrics), [Worker listener](#worker-listener)
@@ -99,6 +99,7 @@ Checked in this order, before the route runs:
 | `GET /api/images`, `GET /api/cves` | [Images and CVEs](#images-and-cves) |
 | `GET /api/decisions`, `POST /api/decisions`, `PATCH /api/decisions/:id`, `POST /api/decisions/:id/revoke`, `POST /api/decisions/bulk` | [Decisions](#decisions) |
 | `GET /api/sync`, `POST /api/sync`, `GET /api/stats` | [Sync and stats](#sync-and-stats) |
+| `GET /api/home` | [Home](#home) |
 | `GET /api/labels` | [Labels](#labels) |
 | `GET /api/inbox`, `POST /api/inbox/seen` | [Inbox](#inbox) |
 | `GET /api/proposals`, `GET /api/proposals/:id`, accept, reject, `bulk-accept`, `bulk-reject` | [Proposals](#proposals) |
@@ -457,12 +458,24 @@ transitions and its own success in one transaction.
 | `public` | Maximum exposure `public`, 0 without exposure labels |
 | `bySeverity` | `critical`, `high`, `medium`, `low`, `unknown` |
 | `notAffected`, `accepted` | Governed by an active decision of that status, together the findings whose alerts are silenced |
+| `toPatch`, `waitingUpstream`, `undecided` | Open findings that still need work: a planned fix to apply, a planned fix that waits for upstream, the rest. A plan past its date keeps counting as planned. Together `open` without `notAffected` and `accepted` |
 | `images` | Distinct images with an open finding |
 | `activeDecisions`, `fixPlanned`, `reopened` | Decisions by state |
 
-`series` holds `{ at, stats }` snapshots written by every successful sync. `notAffected` and
-`accepted` inside a snapshot may be `null`. The range is split into 60 equal buckets and the latest
+`series` holds `{ at, stats }` snapshots written by every successful sync. `notAffected`,
+`accepted`, `toPatch`, `waitingUpstream` and `undecided` inside a snapshot may be `null`. The range is split into 60 equal buckets and the latest
 snapshot of each is kept, oldest first. Snapshots older than 180 days are deleted during a sync.
+
+## Home
+
+`GET /api/home` answers `{ actions: [{ decisionId, action }] }`, the patch actions the Home view shows.
+
+- One entry per `fix_planned` decision with an open finding that is not revoked, re-opened or waiting
+  for upstream, also past its `expiresAt`.
+- `action` comes from the newest accepted proposal of the decision. Decisions without one have no
+  entry.
+- At most 2000 entries, newest decisions first.
+- `action` is text by Claude, at most 160 characters, untrusted: show it as plain text.
 
 ## Labels
 

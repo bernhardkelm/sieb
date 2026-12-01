@@ -2,6 +2,7 @@ import type { Decision } from '#core/decision.ts'
 import { countDecisionStates } from '#core/decisionStates.ts'
 import type { Finding } from '#core/finding.ts'
 import { isInInbox } from '#core/inbox.ts'
+import { workKindOf, type WorkKind } from '#core/openWork.ts'
 import type { Severity } from '#core/severity.ts'
 import { resolveTriage, type TriageFinding } from '#core/triage.ts'
 
@@ -22,17 +23,20 @@ export interface OverviewStats {
   bySeverity: SeverityCounts
   notAffected: number // open findings governed by an active not_affected decision
   accepted: number // open findings governed by an active accepted decision
+  toPatch: number // open findings with a planned fix to apply, also past its date
+  waitingUpstream: number // open findings with a planned fix that waits for upstream
+  undecided: number // open findings that need a decision
   fixPlanned: number // decisions in state fix_planned
   reopened: number // decisions in state reopened
   activeDecisions: number // decisions in state active
   images: number // distinct image_refs with an open finding
 }
 
-/** Overview counts as stored, the verdict counts are null in snapshots taken before they existed */
-export type RecordedStats = Omit<OverviewStats, 'notAffected' | 'accepted'> & {
-  notAffected: number | null
-  accepted: number | null
-}
+/** Counts that snapshots taken before they existed do not hold */
+type LaterCount = 'notAffected' | 'accepted' | 'toPatch' | 'waitingUpstream' | 'undecided'
+
+/** Overview counts as stored, later counts are null in snapshots taken before they existed */
+export type RecordedStats = Omit<OverviewStats, LaterCount> & Record<LaterCount, number | null>
 
 /** Overview counts recorded at a time */
 export interface StatsPoint {
@@ -41,6 +45,12 @@ export interface StatsPoint {
 }
 
 export type StatsFinding = TriageFinding & Pick<Finding, 'exposure'>
+
+const WORK_KEYS: Record<WorkKind, 'toPatch' | 'waitingUpstream' | 'undecided'> = {
+  patch: 'toPatch',
+  upstream: 'waitingUpstream',
+  undecided: 'undecided',
+}
 
 const SEVERITY_KEYS: Record<Severity, keyof SeverityCounts> = {
   Critical: 'critical',
@@ -62,6 +72,9 @@ export const emptyOverviewStats = (): OverviewStats => ({
   bySeverity: { critical: 0, high: 0, medium: 0, low: 0, unknown: 0 },
   notAffected: 0,
   accepted: 0,
+  toPatch: 0,
+  waitingUpstream: 0,
+  undecided: 0,
   fixPlanned: 0,
   reopened: 0,
   activeDecisions: 0,
@@ -89,6 +102,7 @@ export const computeOverviewStats = (
   for (const finding of open) {
     const governing = triage.byFinding.get(finding.id) ?? null
     const effective = governing?.effective ?? null
+    const work = workKindOf(governing?.decision ?? null, effective)
     const activeStatus = effective?.state === 'active' ? governing?.decision.status : null
 
     stats.open += 1
@@ -98,6 +112,10 @@ export const computeOverviewStats = (
     stats.notAffected += activeStatus === 'not_affected' ? 1 : 0
     stats.accepted += activeStatus === 'accepted' ? 1 : 0
     stats.bySeverity[SEVERITY_KEYS[finding.severity]] += 1
+
+    if (work !== null) {
+      stats[WORK_KEYS[work]] += 1
+    }
   }
 
   stats.images = new Set(open.map((finding) => finding.imageRef)).size

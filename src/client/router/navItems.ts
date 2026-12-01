@@ -1,7 +1,7 @@
 import { isAvailable, type Feature, type Features } from '@/router/featureGate'
 import { ROUTE_NAMES, type RouteName } from '@/router/routeNames'
 
-export type NavIcon = 'triage' | 'inbox' | 'images' | 'cves' | 'decisions' | 'checks'
+export type NavIcon = 'home' | 'triage' | 'inbox' | 'images' | 'cves' | 'decisions' | 'checks'
 
 export interface NavItem {
   name: RouteName
@@ -14,22 +14,29 @@ export interface NavItem {
 }
 
 export const NAV_ITEMS: NavItem[] = [
-  { name: ROUTE_NAMES.TRIAGE, label: 'Triage', icon: 'triage', shortcut: '1' },
-  { name: ROUTE_NAMES.INBOX, label: 'Inbox', icon: 'inbox', shortcut: '2', badge: 'inbox' },
+  { name: ROUTE_NAMES.HOME, label: 'Home', icon: 'home', shortcut: '1' },
+  { name: ROUTE_NAMES.TRIAGE, label: 'Triage', icon: 'triage', shortcut: '2' },
+  { name: ROUTE_NAMES.INBOX, label: 'Inbox', icon: 'inbox', shortcut: '3', badge: 'inbox' },
   {
     name: ROUTE_NAMES.IMAGES,
     label: 'By image',
     shortLabel: 'Images',
     icon: 'images',
-    shortcut: '3',
+    shortcut: '4',
   },
-  { name: ROUTE_NAMES.CVES, label: 'By CVE', shortLabel: 'CVEs', icon: 'cves', shortcut: '4' },
-  { name: ROUTE_NAMES.DECISIONS, label: 'Decisions', icon: 'decisions', shortcut: '5' },
+  { name: ROUTE_NAMES.CVES, label: 'By CVE', shortLabel: 'CVEs', icon: 'cves', shortcut: '5' },
+  {
+    name: ROUTE_NAMES.DECISIONS,
+    label: 'Decisions',
+    shortLabel: 'Decided',
+    icon: 'decisions',
+    shortcut: '6',
+  },
   {
     name: ROUTE_NAMES.CHECKS,
     label: 'Checks',
     icon: 'checks',
-    shortcut: '6',
+    shortcut: '7',
     badge: 'checks',
     requires: ['checks'],
   },

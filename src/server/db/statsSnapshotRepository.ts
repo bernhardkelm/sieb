@@ -9,7 +9,8 @@ interface StatsSnapshotRow {
 
 /**
  * Parses stored stats, counts added after the snapshot was written read as zero. The verdict
- * counts read as null instead, older snapshots only hold their sum as suppressed, which is dropped.
+ * and work counts read as null instead. Older snapshots hold the sum of the verdicts as suppressed,
+ * which is dropped.
  * @param {string} json - Stored stats
  * @returns {RecordedStats} - Stats
  */
@@ -23,6 +24,9 @@ const parseStats = (json: string): RecordedStats => {
     ...empty,
     notAffected: null,
     accepted: null,
+    toPatch: null,
+    waitingUpstream: null,
+    undecided: null,
     ...stored,
     bySeverity: { ...empty.bySeverity, ...stored.bySeverity },
   }

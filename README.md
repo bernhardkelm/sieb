@@ -52,6 +52,8 @@ Triage with Claude (optional)
 
 Views and context
 
+- A Home view of what still needs work after your decisions: what to patch and by when, what waits
+  for upstream, and what is left to decide
 - An Inbox of what waits for you, and views by image, by CVE and by decision
 - KEV details from the CISA catalog, exposure tiers and owner labels from your own rules, and
   overview stats with a trend

@@ -24,35 +24,37 @@ afterEach(() => {
 })
 
 describe('useNavigationShortcuts', () => {
-  it('orders the views Triage, Inbox, By image, By CVE, Decisions, Checks on the keys 1 to 6', () => {
+  it('orders the views Home, Triage, Inbox, By image, By CVE, Decisions, Checks on the keys 1 to 7', () => {
     expect(NAV_ITEMS.map((item) => [item.shortcut, item.label])).toEqual([
-      ['1', 'Triage'],
-      ['2', 'Inbox'],
-      ['3', 'By image'],
-      ['4', 'By CVE'],
-      ['5', 'Decisions'],
-      ['6', 'Checks'],
+      ['1', 'Home'],
+      ['2', 'Triage'],
+      ['3', 'Inbox'],
+      ['4', 'By image'],
+      ['5', 'By CVE'],
+      ['6', 'Decisions'],
+      ['7', 'Checks'],
     ])
   })
 
-  it('reaches the Checks view on 6 only while Auto-check is on', async () => {
+  it('reaches the Checks view on 7 only while Auto-check is on', async () => {
     mounted = await mountWithRouter(Host, '/images')
-    window.dispatchEvent(new KeyboardEvent('keydown', { key: '6', bubbles: true }))
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: '7', bubbles: true }))
     await flushPromises()
     expect(mounted.router.currentRoute.value.name).toBe(ROUTE_NAMES.IMAGES)
 
     useChecksStore().response = buildChecksResponse()
-    window.dispatchEvent(new KeyboardEvent('keydown', { key: '6', bubbles: true }))
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: '7', bubbles: true }))
     await flushPromises()
     expect(mounted.router.currentRoute.value.name).toBe(ROUTE_NAMES.CHECKS)
   })
 
   it.each([
-    ['1', ROUTE_NAMES.TRIAGE],
-    ['2', ROUTE_NAMES.INBOX],
-    ['3', ROUTE_NAMES.IMAGES],
-    ['4', ROUTE_NAMES.CVES],
-    ['5', ROUTE_NAMES.DECISIONS],
+    ['1', ROUTE_NAMES.HOME],
+    ['2', ROUTE_NAMES.TRIAGE],
+    ['3', ROUTE_NAMES.INBOX],
+    ['4', ROUTE_NAMES.IMAGES],
+    ['5', ROUTE_NAMES.CVES],
+    ['6', ROUTE_NAMES.DECISIONS],
   ])('navigates on %s to %s', async (key, name) => {
     mounted = await mountWithRouter(Host, '/images?finding=3')
     window.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true }))

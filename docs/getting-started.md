@@ -266,8 +266,8 @@ Open `https://sieb.example.com` and sign in. sieb syncs once at start and then e
 The **Sync** button in the header starts one at once. A green dot next to it means the last sync
 succeeded; hover it for the time and, after a failure, the error.
 
-The Triage list now shows every open finding without a decision, ranked by KEV listing and
-severity. An empty list has one of three causes:
+Home now counts every open finding as undecided, and the Triage list shows them ranked by KEV
+listing and severity. An empty list has one of three causes:
 
 - The sync failed with `sieb:trivy_finding:info is empty while reports list N vulnerabilities`.
   The findings rule is missing or not loaded yet. Check Step 1 and wait for one rule evaluation.

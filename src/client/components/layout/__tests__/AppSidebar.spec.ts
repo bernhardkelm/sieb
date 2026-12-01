@@ -165,7 +165,7 @@ describe('AppSidebar hints', () => {
 })
 
 describe('AppSidebar navigation', () => {
-  it('lists the views on the keys 1 to 5 with the open Inbox count as a badge', async () => {
+  it('lists the views on the keys 1 to 6 with the open Inbox count as a badge', async () => {
     vi.mocked(fetchInbox).mockResolvedValueOnce({
       items: [proposalItem(1), kevItem(2)],
       counts: { proposal: 1, reopened: 0, expiring: 0, kev: 1, total: 2 },
@@ -177,6 +177,7 @@ describe('AppSidebar navigation', () => {
     const links = sidebar.findAll('.nav .link')
 
     expect(links.map((link) => link.find('.label').text())).toEqual([
+      'Home',
       'Triage',
       'Inbox',
       'By image',
@@ -189,8 +190,9 @@ describe('AppSidebar navigation', () => {
       '3',
       '4',
       '5',
+      '6',
     ])
-    expect(links[1]!.get('.badge').text()).toBe('2\u00a0open')
+    expect(links[2]!.get('.badge').text()).toBe('2\u00a0open')
     expect(sidebar.findAll('.badge')).toHaveLength(1)
   })
 
@@ -201,10 +203,10 @@ describe('AppSidebar navigation', () => {
     expect(links.every((link) => link.find('svg[aria-hidden="true"] path').exists())).toBe(true)
     expect(
       links.map((link) => link.find('.short-label').exists() && link.get('.short-label').text()),
-    ).toEqual([false, false, 'Images', 'CVEs', false])
-    expect(links[2]!.get('.short-label').attributes('aria-hidden')).toBe('true')
-    expect(links[2]!.get('.label').text()).toBe('By image')
-    expect(links[2]!.attributes('aria-current')).toBe('page')
+    ).toEqual([false, false, false, 'Images', 'CVEs', 'Decided'])
+    expect(links[3]!.get('.short-label').attributes('aria-hidden')).toBe('true')
+    expect(links[3]!.get('.label').text()).toBe('By image')
+    expect(links[3]!.attributes('aria-current')).toBe('page')
     expect(links.filter((link) => link.attributes('aria-current') !== undefined)).toHaveLength(1)
   })
 

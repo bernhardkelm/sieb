@@ -16,6 +16,7 @@ import {
 import { createCveRoutes } from '#server/http/routes/cveRoutes.ts'
 import { createDecisionRoutes } from '#server/http/routes/decisionRoutes.ts'
 import { createFindingRoutes } from '#server/http/routes/findingRoutes.ts'
+import { createHomeRoutes } from '#server/http/routes/homeRoutes.ts'
 import { createImageRoutes } from '#server/http/routes/imageRoutes.ts'
 import { createInboxRoutes } from '#server/http/routes/inboxRoutes.ts'
 import { createLabelRoutes } from '#server/http/routes/labelRoutes.ts'
@@ -101,6 +102,7 @@ export const useApiRoutes = (
   app.route('/api/proposals', createProposalReviewRoutes({ ...deps, log }))
   app.route('/api/sync', createSyncRoutes({ ...deps, sync }))
   app.route('/api/stats', createStatsRoutes(deps))
+  app.route('/api/home', createHomeRoutes(deps))
   app.route('/api/labels', createLabelRoutes(deps))
   app.route('/api/inbox', createInboxRoutes({ ...deps, publicUrl }))
   app.route(

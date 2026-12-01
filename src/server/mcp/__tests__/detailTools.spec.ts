@@ -164,6 +164,10 @@ describe('get_image, list_decisions and get_overview', () => {
   it('reads the overview counts, the last sync and the caller', async () => {
     const overview = await call(await connectSeededServer(), 'get_overview')
 
+    expect(overview.stats).not.toHaveProperty('toPatch')
+    expect(overview.stats).not.toHaveProperty('waitingUpstream')
+    expect(overview.stats).not.toHaveProperty('undecided')
+
     expect(overview).toMatchObject({
       stats: { open: 4, inbox: 3, kev: 1, notAffected: 1, images: 3 },
       lastSync: { finishedAt: '2026-06-01T12:00:00.000Z' },

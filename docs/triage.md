@@ -165,12 +165,36 @@ last set of silenced findings for up to 6 hours. The rules and the full timing t
 
 | View | Shows |
 | --- | --- |
+| Home | What still needs work after your decisions: trend, risk grid, due weeks and one to-do list, see [Home](#home) |
 | Triage | Open findings that need a decision: undecided ones, and those whose decision expired or re-opened |
 | Inbox | What waits for you, see [The Inbox](#the-inbox) |
 | By image | One row per image with its open findings, a risk view |
 | By CVE | One row per CVE with the images it is found in, a triage view |
 | Decisions | Every decision, in tabs by state |
 | Checks | The Auto-check queue and the history of ended checks, listed only while Auto-check is on |
+
+### Home
+
+Home opens first. It leaves out findings with a not affected or accepted decision in effect and
+sorts the rest into three groups:
+
+| Group | Findings |
+| --- | --- |
+| To patch | Fix planned, not waiting for upstream |
+| On upstream | Fix planned and waiting for upstream |
+| Undecided | Everything else that Triage lists: no decision, re-opened, or a not affected or accepted decision that expired |
+
+A planned fix past its date is overdue. It stays in its group on Home until you apply it or decide
+again, and Triage lists it as an expired decision as well.
+
+- The grid counts these findings by severity and exposure, the columns by due week. Pick a cell or
+  a column to filter the lists, pick it again or remove the chip to clear the filter.
+- **To do** has one row per image and kind of work. **Now** holds undecided findings that are KEV
+  listed and new KEV listings from the Inbox. **No date** holds what has no due date.
+- A fix on upstream moves from the waiting list to To do on its review date.
+- A finding with a To do row is not listed again as an Inbox item. The row names the open proposals.
+- **Recently resolved** counts findings a sync no longer found within the last 7 days. Their image
+  may have been updated or removed.
 
 ### By image
 
@@ -338,8 +362,8 @@ Everywhere
 
 | Key | Action |
 | --- | --- |
-| `1` to `5` | Triage, Inbox, By image, By CVE, Decisions |
-| `6` | Checks, while Auto-check is on |
+| `1` to `6` | Home, Triage, Inbox, By image, By CVE, Decisions |
+| `7` | Checks, while Auto-check is on |
 | `j` `k` or `↓` `↑` | Move the cursor |
 | `PageDown` `PageUp`, `Home` `End` | Move a page, jump to the first or last row |
 | `Enter` or `o` | Open the row |

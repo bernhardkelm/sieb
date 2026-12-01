@@ -61,7 +61,7 @@ again a minute later, or add a registry credential for the image.
 
 ### Follow it on the Checks page
 
-The **Checks** page (key `6`) appears in the navigation while Auto-check is on, with the number
+The **Checks** page (key `7`) appears in the navigation while Auto-check is on, with the number
 of open checks as a badge.
 
 <picture><source media="(prefers-color-scheme: dark)" srcset="../.github/assets/screenshot-checks-dark.png"><img src="../.github/assets/screenshot-checks-light.png" alt="Checks page with two running checks in the phases investigating and preparing, two queued checks, the usage section and the history of ended checks with their proposals"></picture>

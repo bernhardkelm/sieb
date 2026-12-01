@@ -67,13 +67,14 @@ describe('oidc access without a session', () => {
     const test = await fullApp()
     const header = { 'X-authentik-username': 'alice' }
     const read = await send(test.app, '/api/findings', { headers: header })
+    const home = await send(test.app, '/api/home', { headers: header })
     const me = await send(test.app, '/api/me', { headers: header })
     const write = await send(test.app, '/api/sync', {
       method: 'POST',
       headers: { ...header, 'Content-Type': 'application/json' },
     })
 
-    expect([read.status, me.status, write.status]).toEqual([401, 401, 401])
+    expect([read.status, home.status, me.status, write.status]).toEqual([401, 401, 401, 401])
     expect(await read.json()).toEqual({ error: 'unauthorized' })
   })
 

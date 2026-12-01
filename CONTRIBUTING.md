@@ -119,7 +119,7 @@ scripts/     project scripts: fixture generator, release script, screenshot scri
 
 The client stores in `src/client/stores/`:
 
-- Findings and their views: findings, finding detail, images, CVEs, decisions, labels, stats, sync.
+- Findings and their views: findings, finding detail, images, CVEs, decisions, labels, stats, home, sync.
 - Review: inbox, proposals, proposal review, finding seen marks, selection, hand-off target.
 - Auto-check and access: checks, check history, check detail, check usage, check settings,
   credentials.
