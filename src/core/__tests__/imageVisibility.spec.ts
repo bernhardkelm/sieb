@@ -4,6 +4,7 @@ import type { AccessScope } from '#core/accessScope.ts'
 import { imageCheckAccessOf } from '#core/imageCheckAccess.ts'
 import {
   imageAccessOf,
+  needsProbe,
   type ImageAccessSources,
   type PullProbeResult,
 } from '#core/imageVisibility.ts'
@@ -35,6 +36,17 @@ const sources = (
 })
 
 const OWN = { imageRef: 'ghcr.io/acme/app', owner: 'self' }
+const UNLISTED = { imageRef: 'registry.gitlab.com/gitlab-org/gitlab-runner', owner: 'platform' }
+
+describe('needsProbe', () => {
+  it('selects own images and third-party images off the public registries', () => {
+    expect(needsProbe(OWN, DEFAULT_PUBLIC_REGISTRIES)).toBe(true)
+    expect(needsProbe(UNLISTED, DEFAULT_PUBLIC_REGISTRIES)).toBe(true)
+    expect(needsProbe({ imageRef: 'nginx', owner: null }, DEFAULT_PUBLIC_REGISTRIES)).toBe(false)
+    expect(needsProbe({ imageRef: 'GHCR.io/acme/app', owner: null }, ['ghcr.io'])).toBe(false)
+    expect(needsProbe({ imageRef: 'ghcr.io/acme/app', owner: null }, [])).toBe(true)
+  })
+})
 
 describe('imageAccessOf', () => {
   it('reads an own image from its probe: public before credential before restricted', () => {
@@ -55,12 +67,24 @@ describe('imageAccessOf', () => {
       imageVisibility: 'public',
       ownership: 'third_party',
     })
-    expect(
-      imageAccessOf(
-        { imageRef: 'registry.example.com/acme/app', owner: 'platform' },
-        sources(null),
-      ),
-    ).toEqual({ imageVisibility: 'unknown', ownership: 'third_party' })
+  })
+
+  it('reads a third-party image off the public registries from its probe like an own image', () => {
+    const scope = { ...SCOPE, registryHost: 'registry.gitlab.com', pathPrefix: 'gitlab-org' }
+
+    expect(imageAccessOf(UNLISTED, sources('public'))).toEqual({
+      imageVisibility: 'public',
+      ownership: 'third_party',
+    })
+    expect(imageAccessOf(UNLISTED, sources('restricted', [scope])).imageVisibility).toBe(
+      'credential',
+    )
+    expect(imageAccessOf(UNLISTED, sources('restricted')).imageVisibility).toBe('restricted')
+    expect(imageAccessOf(UNLISTED, sources('failed')).imageVisibility).toBe('unknown')
+    expect(imageAccessOf(UNLISTED, sources(null))).toEqual({
+      imageVisibility: 'unknown',
+      ownership: 'third_party',
+    })
   })
 })
 

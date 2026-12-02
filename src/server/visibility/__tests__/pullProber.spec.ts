@@ -1,6 +1,7 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest'
 
+import { DEFAULT_PUBLIC_REGISTRIES } from '#core/registryHost.ts'
 import { MEMORY_DB, openDatabase } from '#server/db/openDatabase.ts'
 import type { PullProbeOutcome } from '#server/visibility/anonymousPullProbe.ts'
 import { createPullProber } from '#server/visibility/pullProber.ts'
@@ -27,6 +28,7 @@ const setup = ({
     db,
     clock: () => new Date(now),
     log: () => {},
+    publicRegistries: DEFAULT_PUBLIC_REGISTRIES,
     probeImage: async (imageRef) => {
       probed.push(imageRef)
 
@@ -52,19 +54,22 @@ const setup = ({
 }
 
 describe('createPullProber', () => {
-  it('probes own images only and stores the answer', async () => {
+  it('probes own images and third-party images off the public registries, and stores the answer', async () => {
     const { db, prober, probed } = setup()
+    const runner = 'registry.gitlab.com/gitlab-org/gitlab-runner'
 
-    await prober.probeOwn(
+    await prober.probe(
       [
         { imageRef: OWN, owner: 'self' },
         { imageRef: 'docker.io/library/nginx', owner: null },
         { imageRef: 'ghcr.io/other/tool', owner: 'platform' },
+        { imageRef: runner, owner: 'platform' },
       ],
       1000,
     )
 
-    expect(probed).toEqual([OWN])
+    expect(probed).toEqual([OWN, runner])
+    expect(readPullProbe(db, runner)?.result).toBe('public')
     expect(readPullProbe(db, OWN)).toEqual({
       result: 'public',
       reason: null,
@@ -82,12 +87,12 @@ describe('createPullProber', () => {
 
       storePullProbe(db, OWN, { result, reason: null }, START)
       advance(ttl - 1)
-      await prober.probeOwn([{ imageRef: OWN, owner: 'self' }], 1000)
+      await prober.probe([{ imageRef: OWN, owner: 'self' }], 1000)
 
       expect(probed).toEqual([])
 
       advance(1)
-      await prober.probeOwn([{ imageRef: OWN, owner: 'self' }], 1000)
+      await prober.probe([{ imageRef: OWN, owner: 'self' }], 1000)
 
       expect(probed).toEqual([OWN])
     }
@@ -96,8 +101,8 @@ describe('createPullProber', () => {
   it('joins a probe of the same image that is still running', async () => {
     const { db, prober, probed, release } = setup({ hold: true })
     const own = [{ imageRef: OWN, owner: 'self' }]
-    const first = prober.probeOwn(own, 5000)
-    const second = prober.probeOwn([...own, ...own], 5000)
+    const first = prober.probe(own, 5000)
+    const second = prober.probe([...own, ...own], 5000)
 
     release()
     await Promise.all([first, second])
@@ -113,18 +118,18 @@ describe('createPullProber', () => {
       owner: 'self',
     }))
 
-    await prober.probeOwn(images, 1000)
+    await prober.probe(images, 1000)
 
     expect(probed).toHaveLength(10)
     expect(probed).not.toContain('ghcr.io/acme/app-10')
 
     advance(59_999)
-    await prober.probeOwn(images, 1000)
+    await prober.probe(images, 1000)
 
     expect(probed).toHaveLength(10)
 
     advance(1)
-    await prober.probeOwn(images, 1000)
+    await prober.probe(images, 1000)
 
     expect(probed).toEqual([...probed.slice(0, 10), 'ghcr.io/acme/app-10'])
   })
@@ -132,7 +137,7 @@ describe('createPullProber', () => {
   it('stops waiting after waitMs and stores the answer when the probe ends later', async () => {
     const { db, prober, release } = setup({ hold: true })
 
-    await prober.probeOwn([{ imageRef: OWN, owner: 'self' }], 10)
+    await prober.probe([{ imageRef: OWN, owner: 'self' }], 10)
 
     expect(readPullProbe(db, OWN)).toBeNull()
 

@@ -3,7 +3,13 @@ import { describe, expect, it } from 'vitest'
 
 import type { CheckCreateResponse } from '#core/checkQueueing.ts'
 import type { PullProbeResult } from '#core/imageVisibility.ts'
-import { checkFixture, OWN, PUBLIC_URL, START } from '#server/checks/__tests__/checkFixtures.ts'
+import {
+  checkFixture,
+  OTHER,
+  OWN,
+  PUBLIC_URL,
+  START,
+} from '#server/checks/__tests__/checkFixtures.ts'
 import { requestJson, testAppDeps } from '#server/http/__tests__/appFixtures.ts'
 import { createApp } from '#server/http/createApp.ts'
 import { fakePullProber } from '#server/visibility/__tests__/fakePullProber.ts'
@@ -85,6 +91,31 @@ describe('Auto-check eligibility by image visibility', () => {
 
     expect((await queue([findings.own])).skipped).toEqual([
       { findingId: findings.own, reason: 'visibility_unknown' },
+    ])
+  })
+
+  it('probes a third-party image off the public registries and queues it once seen public', async () => {
+    const { findings, queue, calls } = setup('public')
+
+    expect((await queue([findings.other])).queued.map((check) => check.findingId)).toEqual([
+      findings.other,
+    ])
+    expect(calls[0]?.images).toContainEqual(expect.objectContaining({ imageRef: OTHER }))
+  })
+
+  it('skips a third-party image off the public registries the probe saw restricted as not_public', async () => {
+    const { findings, queue } = setup('restricted')
+
+    expect((await queue([findings.other])).skipped).toEqual([
+      { findingId: findings.other, reason: 'not_public' },
+    ])
+  })
+
+  it('skips a third-party image off the public registries never probed as visibility_unknown', async () => {
+    const { findings, queue } = setup(null)
+
+    expect((await queue([findings.other])).skipped).toEqual([
+      { findingId: findings.other, reason: 'visibility_unknown' },
     ])
   })
 

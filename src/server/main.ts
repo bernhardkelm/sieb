@@ -26,7 +26,7 @@ import { createPullProber } from '#server/visibility/pullProber.ts'
  * Opens the database, starts the sync scheduler, the KEV catalog refreshes and the HTTP server
  * with the configuration from the environment, plus the /metrics listener with
  * SIEB_METRICS_PORT, the /worker listener and timeout sweep with SIEB_CHECKS_ENABLED, the
- * on-demand pull probe of own images outside mock mode, the session and token cleanup and the
+ * on-demand pull probe outside mock mode, the session and token cleanup and the
  * deletion of old checks, seeds synthetic stats history after the first mock sync, and shuts all
  * of it down on SIGINT and SIGTERM.
  * @returns {void}
@@ -41,7 +41,12 @@ const main = (): void => {
   const pullProber =
     config.source === 'mock'
       ? null
-      : createPullProber({ db, clock, probeImage: createProbeImage() })
+      : createPullProber({
+          db,
+          clock,
+          probeImage: createProbeImage(),
+          publicRegistries: config.publicRegistries,
+        })
   const checks = startChecks({ config, db, clock, vault, pullProber })
   const app = createApp({
     source: config.source,

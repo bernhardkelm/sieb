@@ -5,7 +5,7 @@ export const CHECK_SKIP_REASONS = [
   'not_found',
   'resolved',
   'not_public',
-  'visibility_unknown', // an own image the pull probe has not answered for, no credential covers it
+  'visibility_unknown', // a probed image the pull probe has not answered for, no credential covers it
   'already_open',
   'covered_by_proposal', // listed in relatedFindings of an open proposal, force queues it anyway
   'queue_full',

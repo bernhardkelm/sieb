@@ -38,7 +38,8 @@ export interface ProposalRecheck {
 
 /**
  * Returns whether Auto-check may reach a target image, as the side panel decides: public,
- * covered by a registry credential, or an own image sieb probes when the check is queued.
+ * covered by a registry credential, or of unknown visibility, which sieb probes when the check is
+ * queued.
  * @param {RecheckImage} image - Target image with an open finding
  * @returns {boolean} - True when an Auto-check can be queued for it
  */
@@ -46,7 +47,6 @@ const isReachable = (image: RecheckImage): boolean =>
   findingCheckBlocker({
     resolved: false,
     visibility: image.imageVisibility,
-    ownership: image.ownership,
   }) !== 'not_public'
 
 /**
@@ -86,7 +86,6 @@ export const useProposalRecheck = (detail: () => ProposalDetail): ProposalRechec
       enabled: checks.enabled,
       workerOnline: checks.workerOnline,
       visibility: first.imageVisibility,
-      ownership: first.ownership,
       resolved: false,
       open: checks.openFor(first.findingId),
       ...(first.checkAccess === undefined ? {} : { checkAccess: [first.checkAccess] }),

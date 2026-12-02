@@ -22,7 +22,7 @@ export interface CheckFindings {
   nginx: number // public, open, digest and tag
   redis: number // public, open, tag only
   own: number // owner self, never probed
-  other: number // unknown registry
+  other: number // third-party on an unlisted registry, never probed
   resolved: number // public, resolved
 }
 

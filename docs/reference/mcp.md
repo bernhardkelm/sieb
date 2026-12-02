@@ -252,8 +252,8 @@ The result holds `image` (`owner`, `maxExposure`, `maxSeverity`, `openCount`, `o
 `kevCount`, `inboxCount`, `notAffectedCount`, `acceptedCount`, `workloads`, `url`), up to 50 open
 `findings` in Triage order and `totalOpen`. An image without an open finding answers a tool error.
 
-`get_finding` and `check_vulnerability` first probe own images that have no fresh pull result and
-wait at most 3 seconds for it. `get_image` and `search_findings` answer from the stored result.
+`get_finding` and `check_vulnerability` first probe own images and third-party images outside
+`SIEB_PUBLIC_REGISTRIES` that have no fresh pull result and wait at most 3 seconds for it. `get_image` and `search_findings` answer from the stored result.
 
 ### list_decisions
 

@@ -49,7 +49,6 @@ export const usePanelAutoCheck = (): PanelAutoCheck => {
       enabled: checks.enabled,
       workerOnline: checks.workerOnline,
       visibility: loaded.imageVisibility,
-      ownership: loaded.ownership,
       resolved: loaded.finding.resolvedAt !== null,
       open: checks.openFor(loaded.finding.id),
       checkAccess: loaded.checkAccess,

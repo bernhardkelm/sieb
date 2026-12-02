@@ -41,7 +41,7 @@ export interface McpRouteDeps extends RouteDeps {
   jwtKeys?: JWTVerifyGetKey // replaces the discovered issuer key set, for tests
   publicRegistries: readonly string[] // third-party images on these registries count as public
   credentialVault?: CredentialVault | null // vault of usable credentials, null while private access is off
-  pullProber?: PullProber | null // probes own images on demand, null in mock mode
+  pullProber?: PullProber | null // probes images on demand, null in mock mode
   checksEnabled?: boolean // Auto-check on, search_findings then reads the open checks for pending
 }
 

@@ -1,7 +1,7 @@
 import type { CheckView } from '#core/check.ts'
 import { findingCheckBlocker } from '#core/checkEligibility.ts'
 import { MAX_OPEN_CHECKS } from '#core/checkLimits.ts'
-import type { ImageOwnership, ImageVisibility } from '#core/imageVisibility.ts'
+import type { ImageVisibility } from '#core/imageVisibility.ts'
 import type { ImageCheckAccess } from '#core/privateAccess.ts'
 import { NO_ACCESS_REASON } from '@/format/accessText'
 import { formatCount } from '@/format/count'
@@ -31,7 +31,6 @@ export interface CheckAvailability {
 
 export interface FindingCheckTarget extends CheckAvailability {
   visibility: ImageVisibility
-  ownership: ImageOwnership
   resolved: boolean
   /** Queued or running check of the finding, null without one */
   open: CheckView | null
@@ -57,8 +56,8 @@ export const availabilityReason = ({ enabled, workerOnline }: CheckAvailability)
 /**
  * Returns why the finding cannot be checked, lasting reasons before the offline worker, which
  * may come back any moment. Resolved goes before no access, in the order the server uses; the
- * visibility already counts an image a registry credential covers as reachable, and an own
- * image of unknown visibility stays queueable since the server probes it when queueing.
+ * visibility already counts an image a registry credential covers as reachable, and an image of
+ * unknown visibility stays queueable since the server probes it when queueing.
  * @param {FindingCheckTarget} target - Feature state and the finding facts
  * @returns {string | null} - Reason, null while a check can be queued
  */
@@ -70,7 +69,6 @@ export const findingCheckReason = (target: FindingCheckTarget): string | null =>
   const blocker = findingCheckBlocker({
     resolved: target.resolved,
     visibility: target.visibility,
-    ownership: target.ownership,
   })
 
   if (blocker !== null && blocker !== 'visibility_unknown') {

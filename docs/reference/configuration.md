@@ -69,7 +69,8 @@ The default CISA feed is
 `https://www.cisa.gov/sites/default/files/feeds/known_exploited_vulnerabilities.json`. The default
 public registries are `docker.io`, `index.docker.io`, `registry-1.docker.io`, `mirror.gcr.io`,
 `ghcr.io`, `quay.io`, `registry.k8s.io`, `gcr.io`, `public.ecr.aws`, `mcr.microsoft.com` and
-`cgr.dev`. Own images (owner `self`) are probed on demand instead, see
+`cgr.dev`. Own images (owner `self`) and third-party images on any other registry are probed on
+demand instead, see
 [Ownership and visibility](../triage.md#ownership-and-visibility).
 
 ### Authentication

@@ -51,7 +51,7 @@ export interface AppDeps {
   oidcFetch?: CustomFetch // replaces fetch towards the OIDC issuer, for tests
   metricsOnMainPort?: boolean // false when SIEB_METRICS_PORT serves /metrics, ignored in oidc mode
   publicRegistries?: readonly string[] // third-party images on these registries count as public, DEFAULT_PUBLIC_REGISTRIES by default
-  pullProber?: PullProber | null // probes own images on demand, null in mock mode and by default
+  pullProber?: PullProber | null // probes images on demand, null in mock mode and by default
   sourceCodeUrl?: string | null // source code link of a fork, null links the upstream release tag
   checks?: CheckContext | null // Auto-check context shared with the worker listener, null disables /api/checks writes
   credentials?: CredentialSetup // credential vault, a test fetch and limits, no vault by default

@@ -542,8 +542,8 @@ If you also restrict egress, sieb needs:
 - With Auto-check private access, HTTPS to the registries and git hosts of stored credentials,
   which the **Test** action reaches from sieb itself. For Docker Hub these are
   `registry-1.docker.io` and `auth.docker.io`.
-- For own images, HTTPS to their registry and its token service, which the pull probe uses to
-  learn whether an image is public.
+- For own images and third-party images outside `SIEB_PUBLIC_REGISTRIES`, HTTPS to their registry
+  and its token service, which the pull probe uses to learn whether an image is public.
 
 The credential test and the pull probe connect only to public addresses, never to cluster or
 private ones. A registry on an internal name or a private address, such as an in-cluster registry,

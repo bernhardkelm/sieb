@@ -54,8 +54,8 @@ A few rules decide what can be queued:
   and the button names the room left.
 - The worker is online, which means it reached sieb within the last 90 seconds.
 
-For one of your own images (owner `self`), sieb may not know yet whether the image can be pulled
-anonymously. It then probes the registry when you queue, and waits a few seconds for the answer.
+For an own image (owner `self`), or a third-party image on a registry that is not a well-known
+public one, sieb may not know yet whether the image can be pulled anonymously. It then probes the registry when you queue, and waits a few seconds for the answer.
 If the probe does not answer in time, the finding is skipped as "sieb could not probe yet". Try
 again a minute later, or add a registry credential for the image.
 
@@ -976,7 +976,7 @@ Fetching one commit by its id needs Git protocol v2, which GitLab and GitHub ser
 the git tag and then to the default branch.
 
 sieb's own credential test and its pull probe refuse private and in-cluster addresses. A registry
-on such an address cannot be tested or probed from sieb, so its own images stay "unknown" until a
+on such an address cannot be tested or probed from sieb, so its images stay "unknown" until a
 registry credential covers them. The fetcher still uses the credential.
 
 ### One container or two
@@ -1040,7 +1040,7 @@ a security review.
 | Claude is checking this finding right now, or a check is already queued | One open check per finding | Wait for it or cancel it on the Checks page |
 | Already covered by proposal #N | An open proposal lists the finding as related | Review that proposal, or **Check anyway** |
 | The queue is full, or holds at most 500 checks | 500 open checks are the limit | Select fewer findings or wait |
-| Skipped: with an image sieb could not probe yet | The pull probe of an own image timed out, was rate limited or failed | Try again in a minute, or add a registry credential |
+| Skipped: with an image sieb could not probe yet | The pull probe of the image timed out, was rate limited or failed | Try again in a minute, or add a registry credential |
 
 sieb starts at most 10 probes per minute. A registry on a private or in-cluster address is never
 probed, so its images always need a registry credential.

@@ -25,7 +25,7 @@ export interface ImageAccess {
 
 /** What decides the access facts of images, read once per request */
 export interface ImageAccessSources {
-  probeOf: (imageRef: string) => PullProbeResult | null // last probe answer of an own image, null while never probed
+  probeOf: (imageRef: string) => PullProbeResult | null // last probe answer of an image needsProbe selects, null while never probed
   publicRegistries: readonly string[] // third-party images on these hosts count as public without a probe
   scopes: readonly AccessScope[] // usable credentials, empty while private access is off
 }
@@ -39,10 +39,30 @@ export const ownershipOf = (owner: string | null): ImageOwnership =>
   owner === SELF_OWNER ? 'own' : 'third_party'
 
 /**
- * Classifies whether an image can be pulled. Only own images are probed: an anonymous pull the
- * probe saw succeed wins, then a covering registry credential, then a refused anonymous pull,
- * else unknown. A third-party image counts as public on a listed public registry, else as
- * credential when a registry credential covers it, else unknown.
+ * Returns whether the anonymous pull probe decides the visibility of an image: every own image,
+ * and every third-party image whose registry is not one of the public registries.
+ * @param {{ imageRef: string; owner: string | null }} image - Image ref and owner label
+ * @param {readonly string[]} publicRegistries - Hosts whose third-party images count as public
+ * @returns {boolean} - False only for a third-party image on a listed public registry
+ */
+export const needsProbe = (
+  image: { imageRef: string; owner: string | null },
+  publicRegistries: readonly string[],
+): boolean => {
+  if (ownershipOf(image.owner) === 'own') {
+    return true
+  }
+
+  const registry = registryOf(image.imageRef)
+
+  return registry === null || !publicRegistries.includes(registry)
+}
+
+/**
+ * Classifies whether an image can be pulled. A third-party image on a listed public registry
+ * counts as public without a probe. Every other image is probed: an anonymous pull the probe saw
+ * succeed wins, then a covering registry credential, then a refused anonymous pull, else
+ * unknown. Only a probed image can therefore be unknown.
  * @param {{ imageRef: string; owner: string | null }} image - Image ref and owner label
  * @param {ImageAccessSources} sources - Probe results, public registries and credentials
  * @returns {ImageVisibility} - public, credential, restricted or unknown
@@ -51,16 +71,8 @@ export const visibilityOf = (
   image: { imageRef: string; owner: string | null },
   sources: ImageAccessSources,
 ): ImageVisibility => {
-  const covered = registryScopeFor(sources.scopes, image.imageRef) !== null
-
-  if (ownershipOf(image.owner) === 'third_party') {
-    const registry = registryOf(image.imageRef)
-
-    if (registry !== null && sources.publicRegistries.includes(registry)) {
-      return 'public'
-    }
-
-    return covered ? 'credential' : 'unknown'
+  if (!needsProbe(image, sources.publicRegistries)) {
+    return 'public'
   }
 
   const probe = sources.probeOf(image.imageRef)
@@ -69,7 +81,7 @@ export const visibilityOf = (
     return 'public'
   }
 
-  if (covered) {
+  if (registryScopeFor(sources.scopes, image.imageRef) !== null) {
     return 'credential'
   }
 

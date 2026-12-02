@@ -10,7 +10,7 @@ import type { PullProber } from '#server/visibility/pullProber.ts'
 export interface ImageAccessSetup {
   publicRegistries: readonly string[] // third-party images on these hosts count as public
   credentialVault: CredentialVault | null // vault of usable credentials, null while private access is off
-  pullProber: PullProber | null // on-demand probe of own images, null in mock mode and tests
+  pullProber: PullProber | null // on-demand probe of the images needsProbe selects, null in mock mode and tests
 }
 
 /**

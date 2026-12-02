@@ -3,14 +3,14 @@ import { describe, expect, it } from 'vitest'
 
 import type { FindingDetailResponse } from '#core/findingApiTypes.ts'
 import type { PullProbeResult } from '#core/imageVisibility.ts'
-import { checkFixture, NGINX, OWN } from '#server/checks/__tests__/checkFixtures.ts'
+import { checkFixture, NGINX, OTHER, OWN } from '#server/checks/__tests__/checkFixtures.ts'
 import { requestJson, testAppDeps } from '#server/http/__tests__/appFixtures.ts'
 import { createApp } from '#server/http/createApp.ts'
 import { fakePullProber } from '#server/visibility/__tests__/fakePullProber.ts'
 
 /**
  * Creates the main app over the check fixture with a fake pull prober and no Auto-check.
- * @param {PullProbeResult | null} probe - Result the prober stores for own images
+ * @param {PullProbeResult | null} probe - Result the prober stores for the images it probes
  * @returns {object} - Fixture, app and the prober calls
  */
 const setup = (probe: PullProbeResult | null) => {
@@ -43,7 +43,20 @@ describe('GET /api/findings/:id visibility', () => {
     expect(body).toMatchObject({ imageVisibility: 'unknown', ownership: 'own' })
   })
 
-  it('passes a third-party image to the prober, which probes own images only', async () => {
+  it('probes a third-party image off the public registries like an own image', async () => {
+    const { app, findings } = setup('public')
+    const { body } = await requestJson<FindingDetailResponse>(
+      app,
+      `/api/findings/${findings.other}`,
+    )
+
+    expect(body).toMatchObject({ imageVisibility: 'public', ownership: 'third_party' })
+    expect(body.checkAccess).toEqual([
+      { imageRef: OTHER, level: 'public', credentialId: null, credentialLabel: null },
+    ])
+  })
+
+  it('leaves a third-party image on a public registry unprobed', async () => {
     const { app, db, findings, calls } = setup('restricted')
     const { body } = await requestJson<FindingDetailResponse>(
       app,

@@ -138,7 +138,7 @@ describe('check block reasons', () => {
   const ready = { enabled: true, workerOnline: true, resolved: false, open: null }
 
   it('blocks on the feature, the worker, an open check, a resolved finding and the visibility', () => {
-    const pub = { ...ready, visibility: 'public' as const, ownership: 'third_party' as const }
+    const pub = { ...ready, visibility: 'public' as const }
 
     expect(findingCheckReason(pub)).toBeNull()
     expect(findingCheckReason({ ...pub, enabled: false })).toBe(CHECKS_OFF_REASON)
@@ -148,8 +148,7 @@ describe('check block reasons', () => {
     )
     expect(findingCheckReason({ ...pub, resolved: true })).toBe(RESOLVED_REASON)
     expect(findingCheckReason({ ...pub, visibility: 'restricted' })).toBe(NOT_PUBLIC_REASON)
-    expect(findingCheckReason({ ...pub, visibility: 'unknown' })).toBe(NOT_PUBLIC_REASON)
-    expect(findingCheckReason({ ...pub, visibility: 'unknown', ownership: 'own' })).toBeNull()
+    expect(findingCheckReason({ ...pub, visibility: 'unknown' })).toBeNull()
   })
 
   it('blocks a selection only when nothing is left to queue', () => {

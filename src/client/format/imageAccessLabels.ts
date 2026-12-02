@@ -33,7 +33,7 @@ export const VISIBILITY_CHIPS: Partial<
 /**
  * Lists the chips that add information about an image: Own image for own images unless an owner
  * chip already says so, then its visibility, where public shows only for own images since
- * third-party images are public by default and unknown never shows.
+ * public is the usual case for third-party images, and unknown never shows.
  * @param {ImageAccess} access - Visibility and ownership of the image
  * @param {boolean} ownerShown - Whether the owner label is shown next to the chips
  * @returns {ImageAccessChip[]} - Chips in display order, empty when nothing stands out

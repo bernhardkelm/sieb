@@ -16,7 +16,7 @@ export type CancelResult = 'cancelled' | 'not_found' | 'finished'
 const QUEUE_PROBE_WAIT_MS = 6000
 
 /**
- * Probes the own images of the findings to queue that have no fresh pull probe, waiting at most
+ * Probes the images of the findings to queue that have no fresh pull probe, waiting at most
  * a few seconds; an image still unprobed then counts as visibility unknown.
  * @param {CheckContext} context - Check context
  * @param {readonly number[]} findingIds - Distinct finding ids
@@ -30,7 +30,7 @@ export const probeBeforeQueue = async (
     .map((id) => getFinding(context.db, id))
     .filter((finding) => finding !== null)
 
-  await context.pullProber?.probeOwn(images, QUEUE_PROBE_WAIT_MS)
+  await context.pullProber?.probe(images, QUEUE_PROBE_WAIT_MS)
 }
 
 /**

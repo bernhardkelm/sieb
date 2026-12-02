@@ -213,8 +213,8 @@ whose finding left the 7 days, and the 30 day cleanup covers them too.
 | `imageVisibility`, `ownership` | Facts of the image, see [Image access](#image-access) |
 | `checkAccess` | `[ImageCheckAccess]`, how Auto-check reaches the image, see [Image access](#image-access) |
 
-An unknown id answers 404. An own image without a fresh pull probe is probed first, the answer
-waits at most 1.5 seconds for it.
+An unknown id answers 404. An image sieb probes (see [Pull probe](#pull-probe)) without a fresh
+answer is probed first, the response waits at most 1.5 seconds for it.
 
 ### Found in
 
@@ -813,22 +813,25 @@ is in [Ownership and visibility](../triage.md#ownership-and-visibility).
 | `public` | Pullable anonymously |
 | `credential` | Not known to be public, but a usable registry credential covers it |
 | `restricted` | The anonymous pull was refused and no credential covers it |
-| `unknown` | Not probed yet, the probe failed for another reason, or a third-party image elsewhere |
+| `unknown` | Not probed yet, or the probe failed for another reason |
 
 How sieb decides:
 
 - A third-party image on a registry of `SIEB_PUBLIC_REGISTRIES` counts as `public` without a probe.
   One that turns out private fails at the fetcher's pull with the registry's reason.
-- A third-party image on any other registry is `credential` when a credential covers it, else `unknown`.
+- Every other image, own or third-party, follows the pull probe: `public` when it saw an anonymous
+  pull succeed, else `credential` when a credential covers it, else `restricted` when it saw the
+  pull refused, else `unknown`.
 - An image without a registry host counts as Docker Hub.
 
 ### Pull probe
 
-Own images are probed on demand, never in the background:
+Own images and third-party images on a registry outside `SIEB_PUBLIC_REGISTRIES` are probed on
+demand, never in the background:
 
 | Trigger | Wait for the probe |
 | --- | --- |
-| Finding detail of an own image | At most 1.5 seconds |
+| Finding detail | At most 1.5 seconds |
 | Before checks are queued | At most 6 seconds |
 | MCP tools `get_finding` and `check_vulnerability` | At most 3 seconds |
 
@@ -1111,7 +1114,7 @@ and every other route 404 `{ "error": "checks_disabled" }`.
 
 `POST /api/checks` takes `{ "findingIds": [...], "force"?: boolean }`: 1 to 100 positive integers
 (`required`, `invalid`, `too_many`), repeated ids counted once. `force` must be a boolean (`invalid`).
-It first probes own images without a fresh probe answer, see [Pull probe](#pull-probe). It answers:
+It first probes the images without a fresh probe answer, see [Pull probe](#pull-probe). It answers:
 
 ```json
 {
@@ -1127,7 +1130,7 @@ It first probes own images without a fresh probe answer, see [Pull probe](#pull-
 | `not_found` | No such finding |
 | `resolved` | The finding is resolved |
 | `not_public` | The image is neither public nor covered by a credential |
-| `visibility_unknown` | An own image of unknown visibility and no credential covers it |
+| `visibility_unknown` | A probed image of unknown visibility and no credential covers it |
 | `already_open` | The finding has an open check |
 | `covered_by_proposal` | An open proposal lists the finding as a related finding, `proposalId` names the newest one |
 | `queue_full` | 500 checks are open |

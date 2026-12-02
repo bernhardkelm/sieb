@@ -17,7 +17,7 @@ export const toolImageSources = (deps: McpToolDeps): ImageAccessSources =>
   })
 
 /**
- * Probes the own images of a tool answer that have no fresh pull probe, waiting at most 3 seconds.
+ * Probes the images of a tool answer that have no fresh pull probe, waiting at most 3 seconds.
  * @param {McpToolDeps} deps - Pull prober
  * @param {readonly ProbeCandidate[]} images - Images of the answer
  * @returns {Promise<void>}
@@ -26,5 +26,5 @@ export const probeToolImages = async (
   deps: McpToolDeps,
   images: readonly ProbeCandidate[],
 ): Promise<void> => {
-  await deps.pullProber?.probeOwn(images, TOOL_PROBE_WAIT_MS)
+  await deps.pullProber?.probe(images, TOOL_PROBE_WAIT_MS)
 }

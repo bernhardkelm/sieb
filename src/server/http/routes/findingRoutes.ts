@@ -29,7 +29,7 @@ export type FindingRouteDeps = RouteDeps & {
   publicRegistries: readonly string[]
   checksEnabled: boolean // pending=checking reads the open checks only with Auto-check on
   credentialVault?: CredentialVault | null // vault of usable credentials, null while private access is off
-  pullProber?: PullProber | null // probes an own image when its detail opens, null in mock mode
+  pullProber?: PullProber | null // probes the image when its detail opens, null in mock mode
 }
 
 const DETAIL_PROBE_WAIT_MS = 1500
@@ -41,8 +41,8 @@ const DETAIL_PROBE_WAIT_MS = 1500
  * the recent window and the open proposal that covers it as a related finding; POST /seen marks
  * recent findings seen for the acting user; GET /:id answers the detail of the side panel, with
  * the CISA catalog entry of a KEV listed finding when the KEV source is cisa, the visibility and
- * ownership of its image and how Auto-check reaches it. An own image without a fresh pull probe
- * is probed first, the answer waits at most 1.5 seconds for it.
+ * ownership of its image and how Auto-check reaches it. An image needsProbe selects without a
+ * fresh pull probe is probed first, the answer waits at most 1.5 seconds for it.
  * @param {FindingRouteDeps} deps - Database, clock, KEV source, public registries, Auto-check state, credential vault and pull prober
  * @returns {Hono<AppEnv>} - Routes, mounted at /api/findings
  */
@@ -112,7 +112,7 @@ export const createFindingRoutes = ({
       return notFound(c)
     }
 
-    await pullProber?.probeOwn([found.finding], DETAIL_PROBE_WAIT_MS)
+    await pullProber?.probe([found.finding], DETAIL_PROBE_WAIT_MS)
 
     const detail = getFindingDetail(db, found.finding.id, clock(), kevSource === 'cisa') ?? found
     const sources = readImageAccessSources(db, { publicRegistries, credentialVault })

@@ -28,8 +28,8 @@ export interface QueueRequest {
 /**
  * Queues one check per finding in request order, in one transaction. A finding is skipped in
  * the order of CHECK_SKIP_REASONS: unknown (not_found), resolved, its image is neither public
- * nor covered by a usable registry credential (not_public, or visibility_unknown for an own image
- * the pull probe has not answered for), it already has a queued or running check (already_open),
+ * nor covered by a usable registry credential (not_public, or visibility_unknown for a probed
+ * image the pull probe has not answered for), it already has a queued or running check (already_open),
  * an open proposal lists it in relatedFindings and force is off (covered_by_proposal with the
  * proposal id), or maxOpen checks are open (queue_full).
  * @param {DatabaseSync} db - Open database

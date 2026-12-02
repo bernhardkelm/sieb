@@ -322,9 +322,10 @@ Visibility says whether the image can be pulled:
 | Restricted | An anonymous pull was refused and no credential covers it | Not pullable |
 | Unknown | Not known yet | none |
 
-A third-party image on a well-known public registry counts as public. For an own image, sieb asks
-the registry whether an anonymous pull would be allowed. It does this when you open the finding,
-and it downloads nothing.
+A third-party image on a well-known public registry counts as public. For every other image, own or
+third-party, sieb asks the registry whether an anonymous pull of that repository would be allowed.
+It does this when you open the finding, and it downloads nothing. A registry such as
+`registry.gitlab.com` that serves public and private projects alike is answered per repository.
 
 The two facts matter once Claude is involved. Auto-check can only investigate an image it can
 pull, so public and credential images qualify and restricted ones do not until you add a

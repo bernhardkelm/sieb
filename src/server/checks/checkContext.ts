@@ -27,7 +27,7 @@ export interface CheckContext {
   presence: WorkerPresence
   fetcherConfigured: boolean // SIEB_FETCHER_SECRET is set, the fetcher routes are served
   privateVault: CredentialVault | null // vault of usable credentials, null without the key or the fetcher
-  pullProber: PullProber | null // probes own images before queueing, null in mock mode
+  pullProber: PullProber | null // probes images before queueing, null in mock mode
 }
 
 /** What the context takes from the check settings */

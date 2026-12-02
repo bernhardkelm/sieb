@@ -10,6 +10,7 @@ import {
   OTHER,
   OWN,
   REDIS,
+  START,
   type CheckFixture,
 } from '#server/checks/__tests__/checkFixtures.ts'
 import {
@@ -29,6 +30,7 @@ import { getProposal, resolveProposal } from '#server/db/proposalRepository.ts'
 import { rejectProposal } from '#server/db/rejectProposal.ts'
 import { revokeDecision } from '#server/db/revokeDecision.ts'
 import { applySnapshot } from '#server/sync/applySnapshot.ts'
+import { storePullProbe } from '#server/visibility/pullProbeRepository.ts'
 
 /**
  * Accepts a proposal as a reviewer.
@@ -117,9 +119,16 @@ describe('a decision before the escalated check is claimed', () => {
     [
       'out of reach',
       /^The image is no longer public/,
-      ({ db }) =>
+      ({ db }) => {
         db.exec(`UPDATE findings SET image_ref = 'registry.example.org/team/nginx'
-        WHERE image_ref = '${NGINX}'`),
+        WHERE image_ref = '${NGINX}'`)
+        storePullProbe(
+          db,
+          'registry.example.org/team/nginx',
+          { result: 'restricted', reason: null },
+          START,
+        )
+      },
     ],
     [
       'no longer escalated',

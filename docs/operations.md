@@ -67,7 +67,7 @@ access log. Lines you will see:
   replaced, pauses for a Claude limit and who resumed early, changes and confirmations of the Auto-check
   settings with the actor, credentials handed to the fetcher, and stored access credentials created, changed, tested and
   deleted.
-- Pull probe results of own images, and the cleanup of expired sessions, old tokens, old seen
+- Pull probe results, and the cleanup of expired sessions, old tokens, old seen
   marks and old checks.
 - Request errors with method and path.
 
@@ -317,7 +317,7 @@ hours. The sync status dot then turns amber, and its tooltip shows the last erro
 | `sieb_checks_paused` is 1, queued checks do not start | A Claude limit was reached | Wait for the time on the Checks page, or **Resume now** once the limit is raised, see [Claude limits](auto-check.md#claude-limits) |
 | A check failed: "Stopped by a Claude limit (...) again after 10 returns to the queue." | Limits kept stopping this check | Raise the limit or wait for it, then **Retry**, see [Claude limits](auto-check.md#claude-limits) |
 | Private access is on and checks do not reach an own web host | Nobody confirmed the host while private access was on | **Confirm hosts** in the Auto-check settings, see [Settings](auto-check.md#settings) |
-| Queuing skips a finding "with an image sieb could not probe yet" | An own image whose pull probe got no answer, and no credential covers it | Allow egress to its registry or store a registry credential |
+| Queuing skips a finding "with an image sieb could not probe yet" | An image whose pull probe got no answer, and no credential covers it | Allow egress to its registry or store a registry credential |
 | Private image checks fail: "the image needs a registry credential, which only the fetcher container uses" | The worker runs in single-container mode | Deploy the two-container layout, see [Private access](auto-check.md#private-access) |
 | The checker or fetcher refuses a secret that "belongs to" the other container | Both containers share one Secret through `envFrom` | Give each container its own Secret |
 

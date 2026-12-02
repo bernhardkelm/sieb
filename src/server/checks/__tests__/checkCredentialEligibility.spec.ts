@@ -37,7 +37,7 @@ describe('Auto-check eligibility with stored credentials', () => {
     const result = queueForUser(context, 'alice', [findings.own, findings.other])
 
     expect(result.queued.map((check) => check.findingId)).toEqual([findings.own])
-    expect(result.skipped).toEqual([{ findingId: findings.other, reason: 'not_public' }])
+    expect(result.skipped).toEqual([{ findingId: findings.other, reason: 'visibility_unknown' }])
     expect(claimForWorker(context)?.imageRef).toMatch(/^registry\.example\.com\/acme\/shop:/)
   })
 

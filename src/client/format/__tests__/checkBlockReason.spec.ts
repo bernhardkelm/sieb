@@ -37,7 +37,6 @@ describe('findingCheckReason', () => {
     enabled: true,
     workerOnline: true,
     visibility: 'public' as const,
-    ownership: 'third_party' as const,
     resolved: false,
     open: null,
   }
@@ -54,7 +53,7 @@ describe('findingCheckReason', () => {
 
   it('lets an open finding of a public or credential image pass with the worker online', () => {
     expect(findingCheckReason(target)).toBeNull()
-    expect(findingCheckReason({ ...target, visibility: 'credential', ownership: 'own' })).toBeNull()
+    expect(findingCheckReason({ ...target, visibility: 'credential' })).toBeNull()
   })
 
   it('names the covering proposal after lasting reasons and an open check', () => {
@@ -66,16 +65,12 @@ describe('findingCheckReason', () => {
   })
 
   it.each([
-    ['own', 'public', null],
-    ['own', 'credential', null],
-    ['own', 'restricted', NOT_PUBLIC_REASON],
-    ['own', 'unknown', null],
-    ['third_party', 'public', null],
-    ['third_party', 'credential', null],
-    ['third_party', 'restricted', NOT_PUBLIC_REASON],
-    ['third_party', 'unknown', NOT_PUBLIC_REASON],
-  ] as const)('decides an %s image with visibility %s', (ownership, visibility, reason) => {
-    expect(findingCheckReason({ ...target, ownership, visibility })).toBe(reason)
+    ['public', null],
+    ['credential', null],
+    ['restricted', NOT_PUBLIC_REASON],
+    ['unknown', null],
+  ] as const)('decides an image with visibility %s', (visibility, reason) => {
+    expect(findingCheckReason({ ...target, visibility })).toBe(reason)
   })
 })
 
@@ -84,7 +79,6 @@ describe('findingCheckReason with check access', () => {
     enabled: true,
     workerOnline: true,
     visibility: 'restricted' as const,
-    ownership: 'own' as const,
     resolved: false,
     open: null,
   }

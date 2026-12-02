@@ -33,22 +33,14 @@ const sourcesWith = (
 
 describe('findingCheckBlocker', () => {
   it('names not_found, then resolved, then visibility_unknown or not_public', () => {
-    const own = { ownership: 'own' as const }
-    const other = { ownership: 'third_party' as const }
-
     expect(findingCheckBlocker(null)).toBe('not_found')
-    expect(findingCheckBlocker({ resolved: true, visibility: 'public', ...own })).toBe('resolved')
-    expect(findingCheckBlocker({ resolved: false, visibility: 'unknown', ...own })).toBe(
+    expect(findingCheckBlocker({ resolved: true, visibility: 'public' })).toBe('resolved')
+    expect(findingCheckBlocker({ resolved: false, visibility: 'unknown' })).toBe(
       'visibility_unknown',
     )
-    expect(findingCheckBlocker({ resolved: false, visibility: 'unknown', ...other })).toBe(
-      'not_public',
-    )
-    expect(findingCheckBlocker({ resolved: false, visibility: 'restricted', ...own })).toBe(
-      'not_public',
-    )
-    expect(findingCheckBlocker({ resolved: false, visibility: 'public', ...own })).toBeNull()
-    expect(findingCheckBlocker({ resolved: false, visibility: 'credential', ...other })).toBeNull()
+    expect(findingCheckBlocker({ resolved: false, visibility: 'restricted' })).toBe('not_public')
+    expect(findingCheckBlocker({ resolved: false, visibility: 'public' })).toBeNull()
+    expect(findingCheckBlocker({ resolved: false, visibility: 'credential' })).toBeNull()
   })
 
   it('checks in the order of CHECK_SKIP_REASONS', () => {
@@ -76,28 +68,25 @@ describe('eligibilityFactsOf', () => {
     ['third_party', 'public', [], null],
     ['third_party', 'credential', [SCOPE], null],
     ['third_party', 'restricted', [], 'not_public'],
-    ['third_party', 'unknown', [], 'not_public'],
+    ['third_party', 'unknown', [], 'visibility_unknown'],
   ] as const)(
-    'gives a %s image with visibility %s the blocker %s',
+    'gives a probed %s image with visibility %s the blocker %s',
     (ownership, visibility, scopes, blocker) => {
       const finding = ownership === 'own' ? own : third
       const probe = visibility === 'public' || visibility === 'restricted' ? visibility : null
-      const listed = ownership === 'third_party' && visibility === 'public'
-      const sources = {
-        ...sourcesWith(probe, scopes),
-        publicRegistries: listed ? ['registry.gitlab.com'] : [],
-      }
-      const facts = eligibilityFactsOf(finding, sources)
+      const facts = eligibilityFactsOf(finding, sourcesWith(probe, scopes))
 
-      expect(facts).toEqual({
-        resolved: false,
-        visibility:
-          ownership === 'third_party' && visibility === 'restricted' ? 'unknown' : visibility,
-        ownership,
-      })
+      expect(facts).toEqual({ resolved: false, visibility })
       expect(findingCheckBlocker(facts)).toBe(blocker)
     },
   )
+
+  it('counts a third-party image on a listed registry public whatever the probe said', () => {
+    const sources = { ...sourcesWith('restricted'), publicRegistries: ['registry.gitlab.com'] }
+
+    expect(findingCheckBlocker(eligibilityFactsOf(third, sources))).toBeNull()
+    expect(findingCheckBlocker(eligibilityFactsOf(own, sources))).toBe('not_public')
+  })
 
   it('answers null for an unknown finding and resolved for a resolved one', () => {
     expect(eligibilityFactsOf(null, sourcesWith(null))).toBeNull()

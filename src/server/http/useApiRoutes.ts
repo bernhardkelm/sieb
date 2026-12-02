@@ -39,7 +39,7 @@ export interface ApiRouteSetup extends RouteDeps {
   publicUrl: string | null // origin for links, null derives it per request
   oauthEnabled: boolean // MCP accepts OAuth tokens besides personal ones
   publicRegistries: readonly string[] // third-party images on these registries count as public
-  pullProber: PullProber | null // probes own images when a finding detail opens
+  pullProber: PullProber | null // probes the image when a finding detail opens
   build: BuildInfo // version and source code link /api/me answers
   checks: CheckContext | null // Auto-check context, null serves the disabled stand-in
   credentials: CredentialSetup // credential vault, a test fetch and limits

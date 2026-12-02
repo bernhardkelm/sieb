@@ -28,7 +28,7 @@ import { notFound, validationFailed } from '#server/http/responses.ts'
  * Creates the Auto-check routes of the UI: GET / answers the running checks, the queue and the
  * newest ended checks, GET /history pages through all ended checks, GET /usage answers the usage
  * overview with calendar days of ?timeZone=, GET /:id answers everything stored about one check,
- * POST / probes the own images without a fresh pull probe, then queues checks of findings (force
+ * POST / probes the images without a fresh pull probe, then queues checks of findings (force
  * also those an open proposal covers), POST /resume ends the pause after a Claude limit, DELETE /:id
  * cancels a queued or running check. Writes need the acting user, like every /api write.
  * @param {CheckContext} context - Check context shared with the worker listener

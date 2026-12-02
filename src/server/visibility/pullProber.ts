@@ -2,7 +2,7 @@ import type { DatabaseSync } from 'node:sqlite'
 
 import type { Clock } from '#core/clock.ts'
 import { errorMessage } from '#core/errorMessage.ts'
-import { ownershipOf } from '#core/imageVisibility.ts'
+import { needsProbe } from '#core/imageVisibility.ts'
 import type { PullProbeOutcome } from '#server/visibility/anonymousPullProbe.ts'
 import {
   isFreshProbe,
@@ -11,9 +11,9 @@ import {
   storePullProbe,
 } from '#server/visibility/pullProbeRepository.ts'
 
-/** Probes own images on demand and caches the answers */
+/** Probes images on demand and caches the answers */
 export interface PullProber {
-  probeOwn: (images: readonly ProbeCandidate[], waitMs: number) => Promise<void> // resolves when the probes ended or waitMs passed
+  probe: (images: readonly ProbeCandidate[], waitMs: number) => Promise<void> // resolves when the probes ended or waitMs passed
 }
 
 /** An image a caller wants a fresh visibility of */
@@ -29,6 +29,7 @@ export interface PullProberDeps {
   db: DatabaseSync
   clock: Clock
   probeImage: ProbeImage
+  publicRegistries: readonly string[] // third-party images on these hosts are never probed
   log?: (message: string) => void
   maxPerMinute?: number // probes started per minute over every caller, 10 by default
 }
@@ -36,17 +37,18 @@ export interface PullProberDeps {
 const WINDOW_MS = 60_000
 
 /**
- * Creates the on-demand pull prober: only own images without a fresh cached answer are probed,
- * a probe of the same image already running is joined instead of started again, and at most
- * maxPerMinute probes start per minute; beyond that an image keeps its cached or unknown
- * visibility until a later request.
- * @param {PullProberDeps} deps - Database, clock, probe, logger and rate limit
+ * Creates the on-demand pull prober: only images needsProbe selects (own images, and third-party
+ * images off the public registries) without a fresh cached answer are probed, a probe of the same
+ * image already running is joined instead of started again, and at most maxPerMinute probes start
+ * per minute; beyond that an image keeps its cached or unknown visibility until a later request.
+ * @param {PullProberDeps} deps - Database, clock, probe, public registries, logger and rate limit
  * @returns {PullProber} - Prober
  */
 export const createPullProber = ({
   db,
   clock,
   probeImage,
+  publicRegistries,
   log = console.log,
   maxPerMinute = 10,
 }: PullProberDeps): PullProber => {
@@ -73,7 +75,7 @@ export const createPullProber = ({
 
   /**
    * Starts or joins the probe of one image.
-   * @param {string} imageRef - Image ref of an own image
+   * @param {string} imageRef - Image ref of an image needsProbe selects
    * @returns {Promise<void> | null} - Running probe, null when fresh or rate limited
    */
   const start = (imageRef: string): Promise<void> | null => {
@@ -107,9 +109,11 @@ export const createPullProber = ({
   }
 
   return {
-    probeOwn: async (images, waitMs) => {
+    probe: async (images, waitMs) => {
       const refs = new Set(
-        images.filter((image) => ownershipOf(image.owner) === 'own').map((image) => image.imageRef),
+        images
+          .filter((image) => needsProbe(image, publicRegistries))
+          .map((image) => image.imageRef),
       )
       const runs = [...refs].map(start).filter((run) => run !== null)
       let timer: ReturnType<typeof setTimeout> | undefined
