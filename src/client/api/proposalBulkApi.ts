@@ -29,7 +29,8 @@ const inBatches = async <T>(
 
 /**
  * Accepts proposals unchanged, one at a time on the server and in batches of
- * MAX_BULK_PROPOSALS; outdated and inconclusive ones come back skipped.
+ * MAX_BULK_PROPOSALS; inconclusive ones and those whose decisions changed meanwhile come back
+ * skipped.
  * @param {readonly BulkAcceptItem[]} items - Proposal ids with the decisions the Inbox showed
  * @returns {Promise<BulkProposalResult[]>} - Outcome per proposal in request order
  * @throws {ApiError} - 400 validation

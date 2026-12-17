@@ -37,7 +37,7 @@ const sentence = (reason: string): string => (/[.!?]$/.test(reason) ? reason : `
 /**
  * Returns the tooltip of a bulk action that leaves checked items out.
  * @param {BulkCount} count - Affected and checked items with the skip reasons
- * @returns {string | undefined} - Such as "4 of 5 selected. Outdated proposals ...", undefined while it acts on all or none
+ * @returns {string | undefined} - Such as "4 of 5 selected. Inconclusive proposals ...", undefined while it acts on all or none
  */
 export const partialTitle = ({ affected, selected, skipped }: BulkCount): string | undefined => {
   if (affected === 0 || affected >= selected) {

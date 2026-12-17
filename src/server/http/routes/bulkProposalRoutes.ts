@@ -50,8 +50,8 @@ const resultOf = (id: number, { vulnId, outcome }: BatchStep<unknown>): BulkProp
  * Creates the bulk proposal routes: POST /bulk-accept accepts up to MAX_BULK_PROPOSALS proposals
  * unchanged with the expected decision ids per proposal, POST /bulk-reject rejects up to as many
  * with one reason. Each proposal runs in a transaction of its own, one at a time, and comes back
- * with its outcome; outdated and inconclusive proposals are skipped, never forced. Every write
- * is logged as the single routes log it.
+ * with its outcome; an inconclusive proposal and one whose governing decisions are not the
+ * expected ones are skipped. Every write is logged as the single routes log it.
  * @param {BulkProposalRouteDeps} deps - Database, clock and logger
  * @returns {Hono<AppEnv>} - Routes, mounted at /api/proposals
  */

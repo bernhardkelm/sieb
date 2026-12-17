@@ -69,6 +69,15 @@ describe('InboxRow', () => {
     expect(row.find('.seen-button').exists()).toBe(false)
   })
 
+  it('marks an outdated proposal right after its verdict', () => {
+    const row = mountRow(proposalItem(1, { outdated: true }))
+
+    expect(detail(row)).toBe('Not affected Outdated High confidence Claude Code (CLI)')
+    expect(row.get('.detail .chip.warning').attributes('title')).toBe(
+      'A decision on this target changed since Claude filed this',
+    )
+  })
+
   it('shows the patch action of a patch verdict after the chips as muted text', () => {
     const action = 'upgrade libxslt to 1.1.43-r4 (rebuild on the current base)'
     const row = mountRow(

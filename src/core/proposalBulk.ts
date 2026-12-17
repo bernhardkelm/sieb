@@ -23,7 +23,7 @@ export interface BulkRejectRequest {
 export const BULK_PROPOSAL_OUTCOMES = [
   'accepted',
   'rejected',
-  'outdated', // a governing decision changed since filing or since the Inbox showed it
+  'conflict', // a governing decision changed since the Inbox showed it
   'inconclusive', // never becomes a decision
   'not_acceptable', // refused for another reason, such as an invalid stored value
   'not_open', // accepted, rejected or superseded meanwhile

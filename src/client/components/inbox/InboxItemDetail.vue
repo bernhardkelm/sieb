@@ -32,6 +32,13 @@ const status = computed(() => {
   <span class="inbox-item-detail" :class="{ proposal: item.kind === 'proposal' }">
     <template v-if="item.kind === 'proposal'">
       <VerdictChip :verdict="item.verdict" />
+      <BaseChip
+        v-if="item.outdated"
+        tone="warning"
+        title="A decision on this target changed since Claude filed this"
+      >
+        Outdated
+      </BaseChip>
       <ConfidenceChip :confidence="item.confidence" />
       <UpstreamPendingChip v-if="item.upstreamPending" :waiting-for="null" />
       <ProposalClientTag class="client" :client="item" />

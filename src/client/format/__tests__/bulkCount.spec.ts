@@ -37,10 +37,14 @@ describe('bulkLabel', () => {
   })
 
   it('names how many of the selection it acts on and why the rest is skipped', () => {
-    const count = { affected: 4, selected: 5, skipped: ['Only proposals', 'Outdated ones wait.'] }
+    const count = {
+      affected: 4,
+      selected: 5,
+      skipped: ['Only proposals', 'Inconclusive ones wait.'],
+    }
 
     expect(bulkLabel('Accept', count, PROPOSAL).partial).toBe(
-      '4 of 5 selected. Only proposals. Outdated ones wait.',
+      '4 of 5 selected. Only proposals. Inconclusive ones wait.',
     )
     expect(partialTitle({ affected: 5, selected: 5, skipped: ['Only proposals'] })).toBeUndefined()
   })

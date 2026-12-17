@@ -783,7 +783,8 @@ order, with `vulnId` `null` for an unknown proposal, and log every write as the 
 `POST /api/proposals/bulk-accept` takes
 `{ "items": [{ "id", "expectedDecisionIds": [{ "imageRef", "decisionId", "updatedAt" }] }] }`.
 The expected decisions are read as for the single accept (errors as `items[<n>].expectedDecisionIds`).
-It accepts without edits and never forces a proposal.
+It accepts without edits and never overwrites a decision that is not the expected one. An `outdated`
+proposal is accepted when the expected decisions are the current ones.
 
 `POST /api/proposals/bulk-reject` takes `{ "ids": [...], "reason" }`, the reason under the rules of
 the single reject, the same for every proposal.
@@ -792,7 +793,7 @@ the single reject, the same for every proposal.
 | --- | --- |
 | `accepted` | Accepted unchanged, as the single accept without edits writes it |
 | `rejected` | Rejected with the reason |
-| `outdated` | Skipped, a governing decision changed since filing or is not the expected one |
+| `conflict` | Skipped, a governing decision is not the expected one, also after an earlier entry changed it |
 | `inconclusive` | Skipped, an inconclusive proposal never becomes a decision without a review |
 | `not_acceptable` | Skipped, the accept refused it for another reason |
 | `not_open` | Skipped, accepted, rejected or superseded meanwhile, also by an earlier entry |

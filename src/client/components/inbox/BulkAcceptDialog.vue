@@ -4,12 +4,14 @@ import { computed, ref } from 'vue'
 import type { ProposalInboxItem } from '#core/inbox/inboxItem.ts'
 import BaseButton from '@/components/common/BaseButton.vue'
 import BaseDialog from '@/components/common/BaseDialog.vue'
-import { acceptSkipOf } from '@/components/inbox/inboxBulkTargets'
+import CalloutBox from '@/components/common/CalloutBox.vue'
+import { isBulkAcceptable } from '@/components/inbox/inboxBulkTargets'
+import { inconclusiveNote, outdatedWarning } from '@/format/bulkProposalText'
 import { countOf } from '@/format/count'
 
 const props = defineProps<{
   /** Checked proposals, the skipped ones included */
-  proposals: ProposalInboxItem[]
+  proposals: readonly ProposalInboxItem[]
   busy: boolean
 }>()
 
@@ -19,23 +21,11 @@ defineEmits<{ confirm: [] }>()
 
 const confirmButton = ref<InstanceType<typeof BaseButton> | null>(null)
 
-const acceptable = computed(
-  () => props.proposals.filter((item) => acceptSkipOf(item) === null).length,
+const acceptable = computed(() => props.proposals.filter(isBulkAcceptable))
+const warning = computed(() =>
+  outdatedWarning(acceptable.value.filter((item) => item.outdated).length),
 )
-const skipNote = computed(() => {
-  const outdated = props.proposals.filter((item) => acceptSkipOf(item) === 'outdated').length
-  const inconclusive = props.proposals.filter(
-    (item) => acceptSkipOf(item) === 'inconclusive',
-  ).length
-  const parts = [
-    outdated > 0 ? `${outdated} outdated` : null,
-    inconclusive > 0 ? `${inconclusive} inconclusive` : null,
-  ].filter((part) => part !== null)
-
-  return parts.length === 0
-    ? null
-    : `Skipped: ${parts.join(', ')}. They stay selected, review them one by one.`
-})
+const skipNote = computed(() => inconclusiveNote(props.proposals.length - acceptable.value.length))
 
 /**
  * Focuses the confirm button instead of the close button when the dialog opens.
@@ -51,15 +41,18 @@ const onOpenAutoFocus = (event: Event): void => {
 <template>
   <BaseDialog
     v-model:open="open"
-    :title="`Accept ${countOf(acceptable, 'proposal')}?`"
-    description="Each one becomes its decision as Claude proposed it, without edits. A decision someone changed meanwhile is never overwritten."
+    :title="`Accept ${countOf(acceptable.length, 'proposal')}?`"
+    description="Each one becomes its decision as Claude proposed it, without edits. If a decision on a target changes while this dialog is open, its proposal is skipped."
     @open-auto-focus="onOpenAutoFocus"
   >
+    <CalloutBox v-if="warning" as="p" tone="warning" role="alert">
+      {{ warning }}
+    </CalloutBox>
     <p v-if="skipNote" class="skip-note">{{ skipNote }}</p>
     <div class="actions">
       <BaseButton :disabled="busy" @click="open = false">Cancel</BaseButton>
       <BaseButton ref="confirmButton" variant="primary" :disabled="busy" @click="$emit('confirm')">
-        Accept {{ acceptable }}
+        Accept {{ acceptable.length }}
       </BaseButton>
     </div>
   </BaseDialog>

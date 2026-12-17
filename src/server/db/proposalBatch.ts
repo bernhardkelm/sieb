@@ -3,9 +3,7 @@ import type { DatabaseSync } from 'node:sqlite'
 import { isDecidableVerdict } from '#core/proposal.ts'
 import type { BulkAcceptItem, BulkProposalOutcome } from '#core/proposalBulk.ts'
 import { validateAcceptEdits } from '#core/proposalAcceptEdits.ts'
-import { currentDecisionRefs, isProposalOutdated } from '#core/proposalFreshness.ts'
 import { acceptProposal } from '#server/db/acceptProposal.ts'
-import { listDecisionsByVuln } from '#server/db/decisionRepository.ts'
 import type {
   AcceptProposalResult,
   ProposalCommandError,
@@ -42,7 +40,7 @@ const refusalOutcome = (error: ProposalCommandError): BulkProposalOutcome => {
     case 'proposal_closed':
       return 'not_open'
     case 'proposal_conflict':
-      return 'outdated'
+      return 'conflict'
     default:
       return 'not_acceptable'
   }
@@ -50,9 +48,9 @@ const refusalOutcome = (error: ProposalCommandError): BulkProposalOutcome => {
 
 /**
  * Accepts one proposal of a bulk accept unchanged, in a transaction of its own. Skipped without
- * a write: an unknown or closed proposal, an inconclusive one, and an outdated one, whose
- * governing decisions changed since it was filed or differ from the expected ones; a bulk
- * accept never overrides a decision the reviewer has not seen.
+ * a write: an unknown or closed proposal, an inconclusive one, and one whose governing decisions
+ * differ from the expected ones. An outdated proposal is accepted when the reviewer saw the
+ * current decisions; a decision the reviewer has not seen is never overwritten.
  * @param {DatabaseSync} db - Open database
  * @param {BulkAcceptItem} item - Proposal id and the decisions the reviewer saw
  * @param {BatchActor} by - Acting user and time
@@ -86,12 +84,6 @@ export const acceptUnchanged = (
 
   if (!isDecidableVerdict(proposal.verdict)) {
     return skip('inconclusive')
-  }
-
-  const current = currentDecisionRefs(proposal, listDecisionsByVuln(db, proposal.vulnId))
-
-  if (isProposalOutdated(proposal.basisDecisions, current)) {
-    return skip('outdated')
   }
 
   const plan = validateAcceptEdits(proposal, undefined, now)

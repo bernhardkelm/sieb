@@ -349,7 +349,9 @@ images. `Shift+A` opens the same dialog without a status chosen. With no row che
 every open image of the CVE under the cursor.
 
 In the Inbox, the checked proposals can be accepted or rejected together, and checked expiring and
-KEV items can be marked as seen.
+KEV items can be marked as seen. Accepting includes proposals marked **Outdated**, and the dialog says
+how many there are before you confirm. It skips inconclusive proposals, which need a review of their
+own, and proposals whose decision changes while the dialog is open.
 
 An unsaved decision in the panel is protected: sieb asks before a click on another row, a
 navigation or closing the tab discards it.

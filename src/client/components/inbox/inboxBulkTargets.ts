@@ -3,11 +3,8 @@ import { isDecidableVerdict } from '#core/proposal.ts'
 import { isSeeable } from '@/components/inbox/inboxItems'
 
 export const NO_PROPOSALS = 'Only proposals can be accepted or rejected'
-export const NONE_ACCEPTABLE = 'Outdated and inconclusive proposals need a review of their own'
+export const NONE_ACCEPTABLE = 'Inconclusive proposals need a review of their own'
 export const NOTHING_TO_SEE = 'Only expiring decisions and new KEV listings can be marked as seen'
-
-/** Why a bulk accept skips a proposal before sending it, as far as the Inbox knows */
-export type AcceptSkip = 'inconclusive' | 'outdated'
 
 export interface InboxBulkTargets {
   /** Checked items still listed */
@@ -21,18 +18,13 @@ export interface InboxBulkTargets {
 }
 
 /**
- * Returns why a bulk accept skips a proposal: inconclusive never becomes a decision, an outdated
- * one has a governing decision that changed since it was filed and needs a review.
+ * Returns whether a bulk accept takes a proposal, an outdated one included. An inconclusive one
+ * never becomes a decision without a review.
  * @param {ProposalInboxItem} item - Proposal item
- * @returns {AcceptSkip | null} - Reason, null for a proposal a bulk accept takes
+ * @returns {boolean} - True for every proposal with a decidable verdict
  */
-export const acceptSkipOf = (item: ProposalInboxItem): AcceptSkip | null => {
-  if (!isDecidableVerdict(item.verdict)) {
-    return 'inconclusive'
-  }
-
-  return item.outdated ? 'outdated' : null
-}
+export const isBulkAcceptable = (item: ProposalInboxItem): boolean =>
+  isDecidableVerdict(item.verdict)
 
 /**
  * Splits the checked items by the bulk action that applies to them.
@@ -50,7 +42,7 @@ export const bulkTargetsOf = (
   return {
     selected: items.length,
     proposals,
-    acceptable: proposals.filter((item) => acceptSkipOf(item) === null),
+    acceptable: proposals.filter(isBulkAcceptable),
     seeable: items.filter(isSeeable),
   }
 }

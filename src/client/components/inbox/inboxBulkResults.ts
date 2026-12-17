@@ -3,7 +3,7 @@ import type { BulkAcceptItem, BulkProposalOutcome, BulkProposalResult } from '#c
 import { proposalItemKey } from '@/components/inbox/inboxItems'
 
 /** Outcomes of proposals that stay open, their rows stay checked */
-const STILL_OPEN: readonly BulkProposalOutcome[] = ['outdated', 'inconclusive', 'not_acceptable']
+const STILL_OPEN: readonly BulkProposalOutcome[] = ['conflict', 'inconclusive', 'not_acceptable']
 
 /**
  * Returns the Inbox keys of the proposals a bulk action handled, those that left the Inbox.

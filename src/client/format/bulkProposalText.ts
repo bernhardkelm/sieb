@@ -1,9 +1,10 @@
 import type { BulkProposalOutcome, BulkProposalResult } from '#core/proposalBulk.ts'
+import { formatCount } from '@/format/count'
 
 type SkipOutcome = Exclude<BulkProposalOutcome, 'accepted' | 'rejected'>
 
 const SKIP_LABELS: Record<SkipOutcome, string> = {
-  outdated: 'outdated',
+  conflict: 'changed meanwhile',
   inconclusive: 'inconclusive',
   not_acceptable: 'not acceptable',
   not_open: 'already closed',
@@ -31,7 +32,7 @@ const isSkip = (outcome: BulkProposalOutcome): outcome is SkipOutcome =>
  * Names the reasons of the skipped proposals: the label alone for one reason, else the count
  * per reason in the order of the first skip.
  * @param {readonly SkipOutcome[]} skips - Outcomes of the skipped proposals
- * @returns {string} - Such as "outdated" or "2 outdated, 1 inconclusive"
+ * @returns {string} - Such as "inconclusive" or "2 changed meanwhile, 1 inconclusive"
  */
 const reasonsText = (skips: readonly SkipOutcome[]): string => {
   const counts = new Map<SkipOutcome, number>()
@@ -48,7 +49,7 @@ const reasonsText = (skips: readonly SkipOutcome[]): string => {
 /**
  * Lists the skipped proposals by CVE with their reason, the first five and how many more.
  * @param {readonly BulkProposalResult[]} skipped - Skipped results
- * @returns {string} - Such as "CVE-2025-1 outdated, CVE-2025-2 inconclusive and 3 more"
+ * @returns {string} - Such as "CVE-2025-1 changed meanwhile, CVE-2025-2 inconclusive and 3 more"
  */
 const skippedList = (skipped: readonly BulkProposalResult[]): string => {
   const listed = skipped
@@ -64,7 +65,7 @@ const skippedList = (skipped: readonly BulkProposalResult[]): string => {
 }
 
 /**
- * Builds the toast of a bulk accept or reject: "Accepted 4, skipped 1 (outdated)" with the
+ * Builds the toast of a bulk accept or reject: "Accepted 4, skipped 1 (inconclusive)" with the
  * skipped proposals listed below, or "Rejected 3" when nothing was skipped.
  * @param {string} verb - Past tense of the action, Accepted or Rejected
  * @param {readonly BulkProposalResult[]} results - Results of the batch
@@ -86,4 +87,34 @@ export const bulkResultText = (
     description: skipped.length === 0 ? undefined : skippedList(skipped),
     wrote: done > 0,
   }
+}
+
+/**
+ * Warns that a bulk accept contains outdated proposals and what accepting them does.
+ * @param {number} count - Outdated proposals the accept takes
+ * @returns {string | null} - Warning, null without any
+ */
+export const outdatedWarning = (count: number): string | null => {
+  if (count === 0) {
+    return null
+  }
+
+  return count === 1
+    ? "1 is outdated: a decision on its target changed after Claude filed it. Accepting applies Claude's proposal instead of the current decision, if there is one."
+    : `${formatCount(count)} are outdated: a decision on their targets changed after Claude filed them. Accepting applies Claude's proposals instead of the current decisions, if there are any.`
+}
+
+/**
+ * Names the inconclusive proposals a bulk accept leaves out.
+ * @param {number} count - Inconclusive proposals among the checked ones
+ * @returns {string | null} - Note, null without any
+ */
+export const inconclusiveNote = (count: number): string | null => {
+  if (count === 0) {
+    return null
+  }
+
+  return count === 1
+    ? 'Skipped: 1 inconclusive. It stays selected, review it on its own.'
+    : `Skipped: ${formatCount(count)} inconclusive. They stay selected, review them one by one.`
 }

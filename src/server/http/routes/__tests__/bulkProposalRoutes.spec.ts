@@ -3,14 +3,16 @@ import { describe, expect, it } from 'vitest'
 
 import type { Hono } from 'hono'
 
+import type { Decision } from '#core/decision.ts'
 import type { InboxResponse } from '#core/inboxApiTypes.ts'
 import type { ProposalListItem } from '#core/proposalApiTypes.ts'
-import type { FindingView } from '#core/findingView.ts'
+import type { DecisionView, FindingView } from '#core/findingView.ts'
 import type { ProposalInboxItem } from '#core/inbox/inboxItem.ts'
 import { MAX_BULK_PROPOSALS, type BulkProposalResponse } from '#core/proposalBulk.ts'
 import type { ProposalInput } from '#core/proposalRecord.ts'
 import { DEFAULT_PUBLIC_REGISTRIES } from '#core/registryHost.ts'
 import { fileProposal } from '#server/db/__tests__/fileProposal.ts'
+import { getDecision, listDecisionsByVuln } from '#server/db/decisionRepository.ts'
 import type { AppEnv } from '#server/http/AppEnv.ts'
 import type { AppDeps } from '#server/http/createApp.ts'
 
@@ -54,17 +56,23 @@ const fixture = async (overrides: Partial<AppDeps> = {}): Promise<Fixture> => {
  * @param {AppDeps} deps - Dependencies
  * @param {FindingView} finding - Target finding
  * @param {Partial<ProposalInput>} overrides - Proposal fields to set
+ * @param {string} proposedBy - Proposing user
  * @returns {number} - Proposal id
  */
 const propose = (
   deps: AppDeps,
   finding: FindingView,
   overrides: Partial<ProposalInput> = {},
+  proposedBy = PROPOSER.proposedBy,
 ): number => {
   const result = fileProposal(
     deps.db,
     buildProposalInput({ vulnId: finding.vulnId, imageRefs: [finding.imageRef], ...overrides }),
-    { proposer: PROPOSER, publicRegistries: DEFAULT_PUBLIC_REGISTRIES, now: TEST_NOW },
+    {
+      proposer: { ...PROPOSER, proposedBy },
+      publicRegistries: DEFAULT_PUBLIC_REGISTRIES,
+      now: TEST_NOW,
+    },
   )
 
   if (!result.ok) {
@@ -72,6 +80,49 @@ const propose = (
   }
 
   return result.proposal.id
+}
+
+/**
+ * Decides the image of a finding as fix planned.
+ * @param {Hono<AppEnv>} app - App
+ * @param {FindingView} finding - Finding to decide
+ * @returns {Promise<Decision>} - Created decision
+ */
+const decide = async (app: Hono<AppEnv>, finding: FindingView): Promise<Decision> => {
+  const { status, body } = await requestJson<DecisionView>(
+    app,
+    '/api/decisions',
+    'POST',
+    {
+      vulnId: finding.vulnId,
+      scope: 'image',
+      imageRef: finding.imageRef,
+      status: 'fix_planned',
+      reason: 'patch first',
+    },
+    ALICE,
+  )
+
+  expect(status).toBe(201)
+  return body.decision
+}
+
+/**
+ * Accepts proposals in bulk.
+ * @param {Hono<AppEnv>} app - App
+ * @param {unknown[]} items - Entries of the batch
+ * @returns {Promise<string[]>} - Outcome per entry
+ */
+const acceptAll = async (app: Hono<AppEnv>, items: unknown[]): Promise<string[]> => {
+  const { body } = await requestJson<BulkProposalResponse>(
+    app,
+    '/api/proposals/bulk-accept',
+    'POST',
+    { items },
+    ALICE,
+  )
+
+  return body.results.map((result) => result.outcome)
 }
 
 /**
@@ -139,19 +190,8 @@ describe('bulk proposal routes', () => {
     }
 
     await requestJson(app, `/api/proposals/${ids.closed}/reject`, 'POST', { reason: 'no' }, ALICE)
-    await requestJson(
-      app,
-      '/api/decisions',
-      'POST',
-      {
-        vulnId: outdated.vulnId,
-        scope: 'image',
-        imageRef: outdated.imageRef,
-        status: 'fix_planned',
-        reason: 'patch first',
-      },
-      ALICE,
-    )
+
+    const decision = await decide(app, outdated)
 
     const items = await proposalItems(app)
 
@@ -168,7 +208,7 @@ describe('bulk proposal routes', () => {
       {
         items: [
           entryOf(items, ids.fresh),
-          { id: ids.outdated, expectedDecisionIds: items.get(ids.outdated)?.currentDecisionIds },
+          entryOf(items, ids.outdated),
           entryOf(items, ids.inconclusive),
           {
             id: ids.stale,
@@ -194,21 +234,88 @@ describe('bulk proposal routes', () => {
       body: {
         results: [
           { id: ids.fresh, vulnId: fresh.vulnId, outcome: 'accepted' },
-          { id: ids.outdated, vulnId: outdated.vulnId, outcome: 'outdated' },
+          { id: ids.outdated, vulnId: outdated.vulnId, outcome: 'accepted' },
           { id: ids.inconclusive, vulnId: inconclusive.vulnId, outcome: 'inconclusive' },
-          { id: ids.stale, vulnId: stale.vulnId, outcome: 'outdated' },
+          { id: ids.stale, vulnId: stale.vulnId, outcome: 'conflict' },
           { id: ids.closed, vulnId: closed.vulnId, outcome: 'not_open' },
           { id: 9999, vulnId: null, outcome: 'not_found' },
         ],
       },
     })
-    expect((await proposalsIn(app, 'accepted')).map((item) => item.proposal)).toEqual([
-      expect.objectContaining({ id: ids.fresh, resolution: 'accepted', resolvedBy: 'alice' }),
+    expect(
+      (await proposalsIn(app, 'accepted'))
+        .map(({ proposal }) => [proposal.id, proposal.resolution, proposal.resolvedBy])
+        .sort(),
+    ).toEqual([
+      [ids.fresh, 'accepted', 'alice'],
+      [ids.outdated, 'accepted', 'alice'],
+    ])
+    expect(listDecisionsByVuln(deps.db, outdated.vulnId)).toEqual([
+      expect.objectContaining({
+        id: decision.id,
+        status: 'not_affected',
+        justification: 'vulnerable_code_not_in_execute_path',
+      }),
     ])
     expect([...(await proposalItems(app)).keys()].sort()).toEqual(
-      [ids.outdated, ids.inconclusive, ids.stale].sort(),
+      [ids.inconclusive, ids.stale].sort(),
     )
-    expect(lines.filter((line) => line.includes('accepted by alice'))).toHaveLength(1)
+    expect(lines.filter((line) => line.includes('accepted by alice'))).toHaveLength(2)
+  })
+
+  it('leaves a decision alone that was edited after the Inbox was read', async () => {
+    let now = TEST_NOW
+    const { app, deps, findings } = await fixture({ clock: () => now })
+    const id = propose(deps, findings[0]!)
+    const decision = await decide(app, findings[0]!)
+    const items = await proposalItems(app)
+
+    now = new Date(TEST_NOW.getTime() + 60_000)
+    await requestJson(
+      app,
+      `/api/decisions/${decision.id}`,
+      'PATCH',
+      { reason: 'patch next week' },
+      ALICE,
+    )
+
+    const edited = getDecision(deps.db, decision.id)
+
+    expect(items.get(id)?.outdated).toBe(true)
+    expect(edited?.reason).toBe('patch next week')
+    expect(await acceptAll(app, [entryOf(items, id)])).toEqual(['conflict'])
+    expect(getDecision(deps.db, decision.id)).toEqual(edited)
+    expect([...(await proposalItems(app)).keys()]).toEqual([id])
+  })
+
+  it('never overwrites a decision an earlier entry of the batch wrote', async () => {
+    const { app, deps, findings } = await fixture()
+    const [image, all] = findings as [FindingView, FindingView]
+    const ids = [
+      propose(deps, image),
+      propose(deps, image, { summary: 'Other view.' }, 'bob'),
+      propose(deps, all, { scope: 'all', imageRefs: null }),
+      propose(deps, all, { summary: 'Other view.' }, 'bob'),
+    ]
+
+    await decide(app, image)
+
+    const items = await proposalItems(app)
+
+    expect(
+      await acceptAll(
+        app,
+        ids.map((id) => entryOf(items, id)),
+      ),
+    ).toEqual(['accepted', 'not_open', 'accepted', 'conflict'])
+    expect(
+      [image, all].map(({ vulnId }) =>
+        listDecisionsByVuln(deps.db, vulnId).map(({ scope, reason }) => [scope, reason]),
+      ),
+    ).toEqual([
+      [['image', expect.not.stringContaining('Other view.')]],
+      [['all', expect.not.stringContaining('Other view.')]],
+    ])
   })
 
   it('rejects open proposals with one reason and reports closed and unknown ones', async () => {

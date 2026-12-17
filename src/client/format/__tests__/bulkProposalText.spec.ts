@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
 import type { BulkProposalOutcome, BulkProposalResult } from '#core/proposalBulk.ts'
-import { bulkResultText } from '@/format/bulkProposalText'
+import { bulkResultText, inconclusiveNote, outdatedWarning } from '@/format/bulkProposalText'
 
 /**
  * Builds results with one outcome each.
@@ -24,27 +24,51 @@ describe('bulkResultText', () => {
     expect(
       bulkResultText(
         'Accepted',
-        results('accepted', 'accepted', 'outdated', 'accepted', 'accepted'),
+        results('accepted', 'accepted', 'conflict', 'accepted', 'accepted'),
       ),
     ).toEqual({
-      title: 'Accepted 4, skipped 1 (outdated)',
-      description: 'CVE-2025-3 outdated',
+      title: 'Accepted 4, skipped 1 (changed meanwhile)',
+      description: 'CVE-2025-3 changed meanwhile',
       wrote: true,
     })
   })
 
   it('counts mixed reasons and shortens a long list', () => {
     const text = bulkResultText('Accepted', [
-      ...results('outdated', 'inconclusive', 'not_open', 'outdated', 'not_found', 'outdated'),
+      ...results('conflict', 'inconclusive', 'not_open', 'conflict', 'not_found', 'conflict'),
       { id: 99, vulnId: null, outcome: 'not_acceptable' },
     ])
 
     expect(text).toEqual({
       title:
-        'Accepted 0, skipped 7 (3 outdated, 1 inconclusive, 1 already closed, 1 not found, 1 not acceptable)',
+        'Accepted 0, skipped 7 (3 changed meanwhile, 1 inconclusive, 1 already closed, 1 not found, 1 not acceptable)',
       description:
-        'CVE-2025-1 outdated, CVE-2025-2 inconclusive, CVE-2025-3 already closed, CVE-2025-4 outdated, CVE-2025-5 not found and 2 more',
+        'CVE-2025-1 changed meanwhile, CVE-2025-2 inconclusive, CVE-2025-3 already closed, CVE-2025-4 changed meanwhile, CVE-2025-5 not found and 2 more',
       wrote: false,
     })
+  })
+})
+
+describe('outdatedWarning', () => {
+  it('says what accepting outdated proposals does, in singular and plural', () => {
+    expect(outdatedWarning(0)).toBeNull()
+    expect(outdatedWarning(1)).toBe(
+      "1 is outdated: a decision on its target changed after Claude filed it. Accepting applies Claude's proposal instead of the current decision, if there is one.",
+    )
+    expect(outdatedWarning(23)).toBe(
+      "23 are outdated: a decision on their targets changed after Claude filed them. Accepting applies Claude's proposals instead of the current decisions, if there are any.",
+    )
+  })
+})
+
+describe('inconclusiveNote', () => {
+  it('names the skipped proposals in singular and plural', () => {
+    expect(inconclusiveNote(0)).toBeNull()
+    expect(inconclusiveNote(1)).toBe(
+      'Skipped: 1 inconclusive. It stays selected, review it on its own.',
+    )
+    expect(inconclusiveNote(2)).toBe(
+      'Skipped: 2 inconclusive. They stay selected, review them one by one.',
+    )
   })
 })

@@ -1,6 +1,6 @@
-import { computed, ref, type ComputedRef, type Ref } from 'vue'
+import { computed, ref, shallowRef, type ComputedRef, type Ref } from 'vue'
 
-import type { InboxItem } from '#core/inbox/inboxItem.ts'
+import type { InboxItem, ProposalInboxItem } from '#core/inbox/inboxItem.ts'
 import { bulkAcceptProposals, bulkRejectProposals } from '@/api/proposalBulkApi'
 import {
   acceptBlockedBy,
@@ -22,6 +22,8 @@ export interface InboxBulk {
   counts: ComputedRef<InboxBulkCounts>
   acceptBlockedBy: ComputedRef<string | null>
   rejectBlockedBy: ComputedRef<string | null>
+  /** Checked proposals as the Inbox showed them when the accept confirmation opened */
+  acceptProposals: Ref<readonly ProposalInboxItem[]>
   acceptOpen: Ref<boolean>
   rejectOpen: Ref<boolean>
   busy: Ref<boolean>
@@ -45,8 +47,9 @@ const BLOCKED_TITLE = 'Not available'
 
 /**
  * Drives the bulk accept and reject of the checked proposals in the Inbox. Accept takes every
- * checked proposal unchanged after a confirmation, the server skips outdated and inconclusive
- * ones; reject sends one reason for all. Afterwards one toast sums up the outcome, the handled
+ * checked proposal as shown when the confirmation opened, a refetch behind the dialog does not
+ * change what is confirmed; the server skips inconclusive ones and those whose decisions changed
+ * meanwhile. Reject sends one reason for all. Afterwards one toast sums up the outcome, the handled
  * rows are unchecked, skipped ones stay checked, and the Inbox is refetched.
  * @param {ListSelection<string>} selection - Cursor and checked rows of the list
  * @param {Readonly<Ref<ReadonlyMap<string, InboxItem>>>} byKey - Listed items by key
@@ -64,15 +67,16 @@ export const useInboxBulk = (
   const targets = computed(() => bulkTargetsOf(selection.checkedInOrder.value, byKey.value))
   const acceptBlocked = computed(() => acceptBlockedBy(targets.value))
   const rejectBlocked = computed(() => rejectBlockedBy(targets.value))
+  const acceptProposals = shallowRef<readonly ProposalInboxItem[]>([])
   const busy = ref(false)
   const rejectError = ref<unknown>(null)
 
   /**
-   * Accepts the checked proposals unchanged with the decisions the Inbox showed for them.
+   * Accepts the confirmed proposals unchanged with the decisions the Inbox showed for them.
    * @returns {Promise<void>} - Resolves once settled
    */
   const accept = async (): Promise<void> => {
-    const items = acceptItems(targets.value.proposals)
+    const items = acceptItems(acceptProposals.value)
 
     busy.value = true
 
@@ -121,6 +125,7 @@ export const useInboxBulk = (
    */
   const openAccept = (): void => {
     runUnlessBlocked(acceptBlocked.value, BLOCKED_TITLE, () => {
+      acceptProposals.value = targets.value.proposals
       acceptOpen.value = true
     })
   }
@@ -141,6 +146,7 @@ export const useInboxBulk = (
     counts: computed(() => inboxBulkCounts(targets.value)),
     acceptBlockedBy: acceptBlocked,
     rejectBlockedBy: rejectBlocked,
+    acceptProposals,
     acceptOpen,
     rejectOpen,
     busy,

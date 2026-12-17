@@ -24,7 +24,7 @@ const filterBar = ref<InstanceType<typeof InboxFilterBar> | null>(null)
 const inbox = useInboxController(() => filterBar.value?.focusSearch())
 const { filters, items, currentKey, checkedKeys, seenTargets, bulk } = inbox
 const shownCounts = computed(() => countInboxItems(items.value))
-const { targets, counts, acceptOpen, rejectOpen, busy, rejectError } = bulk
+const { targets, counts, acceptProposals, acceptOpen, rejectOpen, busy, rejectError } = bulk
 
 useClearSelectionOnBackgroundClick(useTemplateRef<HTMLElement>('root'), inbox.clearChecked)
 </script>
@@ -74,7 +74,7 @@ useClearSelectionOnBackgroundClick(useTemplateRef<HTMLElement>('root'), inbox.cl
     </template>
     <BulkAcceptDialog
       v-model:open="acceptOpen"
-      :proposals="targets.proposals"
+      :proposals="acceptProposals"
       :busy="busy"
       @confirm="bulk.accept()"
     />

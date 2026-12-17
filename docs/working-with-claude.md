@@ -354,7 +354,9 @@ screen for 700 ms and after you interacted with it by a click or another key. A 
 previous review cannot accept the next one.
 
 A proposal is marked **Outdated** when someone changed a decision on its target after Claude filed
-it. If that happens while you are reading, the accept waits until you choose **Review again**.
+it. You can still accept it, alone or in bulk, and Claude's proposal then applies instead of the current
+decision. If a decision changes while you are reading, the accept waits until you choose
+**Review again**.
 
 ## The reply format
 

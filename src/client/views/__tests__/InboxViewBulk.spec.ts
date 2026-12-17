@@ -12,8 +12,10 @@ import { visibleText } from '@/__tests__/visibleText'
 import { stubWindowLayout, type WindowLayout } from '@/__tests__/windowLayout'
 import { fetchInbox, markInboxSeen } from '@/api/inboxApi'
 import { bulkAcceptProposals, bulkRejectProposals } from '@/api/proposalBulkApi'
+import { inconclusiveNote, outdatedWarning } from '@/format/bulkProposalText'
 import { NO_PROPOSALS, NONE_ACCEPTABLE, NOTHING_TO_SEE } from '@/components/inbox/inboxBulkTargets'
 import { routes } from '@/router/routes'
+import { useInboxStore } from '@/stores/inboxStore'
 import { notifyNotice, notifySuccess } from '@/toast/toastManager'
 
 vi.mock('@/api/inboxApi', () => ({
@@ -167,19 +169,20 @@ describe('InboxView bulk actions', () => {
     await check(FRESH, KEV, OUTDATED, INCONCLUSIVE)
     vi.mocked(bulkAcceptProposals).mockResolvedValue([
       { id: 1, vulnId: FRESH.vulnId, outcome: 'accepted' },
-      { id: 5, vulnId: OUTDATED.vulnId, outcome: 'outdated' },
+      { id: 5, vulnId: OUTDATED.vulnId, outcome: 'conflict' },
       { id: 6, vulnId: INCONCLUSIVE.vulnId, outcome: 'inconclusive' },
     ])
 
     await press('a')
 
-    expect(document.querySelector('[role="dialog"]')?.textContent).toContain('Accept 1 proposal?')
-    expect(document.querySelector('.skip-note')?.textContent).toBe(
-      'Skipped: 1 outdated, 1 inconclusive. They stay selected, review them one by one.',
+    expect(document.querySelector('[role="dialog"]')?.textContent).toContain('Accept 2 proposals?')
+    expect(visibleText(document.querySelector('[role="dialog"] .callout')!)).toBe(
+      outdatedWarning(1),
     )
+    expect(document.querySelector('.skip-note')?.textContent).toBe(inconclusiveNote(1))
 
     answerInbox(ITEMS.filter((item) => item !== FRESH))
-    buttonOf('Accept 1', '[role="dialog"]').click()
+    buttonOf('Accept 2', '[role="dialog"]').click()
     await flushPromises()
 
     expect(bulkAcceptProposals).toHaveBeenCalledExactlyOnceWith([
@@ -188,11 +191,59 @@ describe('InboxView bulk actions', () => {
       { id: 6, expectedDecisionIds: INCONCLUSIVE.currentDecisionIds },
     ])
     expect(notifySuccess).toHaveBeenCalledExactlyOnceWith(
-      'Accepted 1, skipped 2 (1 outdated, 1 inconclusive)',
-      `${OUTDATED.vulnId} outdated, ${INCONCLUSIVE.vulnId} inconclusive`,
+      'Accepted 1, skipped 2 (1 changed meanwhile, 1 inconclusive)',
+      `${OUTDATED.vulnId} changed meanwhile, ${INCONCLUSIVE.vulnId} inconclusive`,
     )
     expect(document.querySelector('[role="dialog"]')).toBeNull()
     expect(checkedKeys()).toEqual([KEV.key, OUTDATED.key, INCONCLUSIVE.key])
+  })
+
+  it('accepts a selection of only outdated proposals', async () => {
+    await mountInbox()
+    await check(OUTDATED)
+    vi.mocked(bulkAcceptProposals).mockResolvedValue([
+      { id: 5, vulnId: OUTDATED.vulnId, outcome: 'accepted' },
+    ])
+
+    buttonOf('Accept 1', '[role="toolbar"]').click()
+    await flushPromises()
+
+    expect(document.querySelector('.skip-note')).toBeNull()
+
+    answerInbox(ITEMS.filter((item) => item !== OUTDATED))
+    buttonOf('Accept 1', '[role="dialog"]').click()
+    await flushPromises()
+
+    expect(notifySuccess).toHaveBeenCalledExactlyOnceWith('Accepted 1', undefined)
+    expect(checkedKeys()).toEqual([])
+  })
+
+  it('sends the decisions shown when the dialog opened, not those of a later refetch', async () => {
+    await mountInbox()
+    await check(FRESH)
+    vi.mocked(bulkAcceptProposals).mockResolvedValue([
+      { id: 1, vulnId: FRESH.vulnId, outcome: 'conflict' },
+    ])
+
+    await press('a')
+    expect(document.querySelector('[role="dialog"] .callout')).toBeNull()
+
+    answerInbox([
+      {
+        ...FRESH,
+        outdated: true,
+        currentDecisionIds: [
+          { imageRef: IMAGE, decisionId: 7, updatedAt: '2026-01-02T00:00:00.000Z' },
+        ],
+      },
+    ])
+    await useInboxStore().refresh()
+    buttonOf('Accept 1', '[role="dialog"]').click()
+    await flushPromises()
+
+    expect(bulkAcceptProposals).toHaveBeenCalledExactlyOnceWith([
+      { id: 1, expectedDecisionIds: FRESH.currentDecisionIds },
+    ])
   })
 
   it('rejects the checked proposals with one reason from the summary button', async () => {
@@ -252,10 +303,10 @@ describe('InboxView bulk actions', () => {
     expect(notifyNotice).toHaveBeenCalledExactlyOnceWith('Not available', NO_PROPOSALS)
     expect(document.querySelector('[role="dialog"]')).toBeNull()
 
-    await check(KEV, OUTDATED, INCONCLUSIVE)
+    await check(KEV, INCONCLUSIVE)
 
     expect(buttonOf('Accept', '[role="toolbar"]').title).toBe(NONE_ACCEPTABLE)
-    expect(buttonOf('Reject 2', '[role="toolbar"]').hasAttribute('aria-disabled')).toBe(false)
+    expect(buttonOf('Reject 1', '[role="toolbar"]').hasAttribute('aria-disabled')).toBe(false)
     expect(buttonOf('Mark seen', '[role="toolbar"]').title).toBe(NOTHING_TO_SEE)
 
     await press('s')
@@ -264,7 +315,7 @@ describe('InboxView bulk actions', () => {
 
   it('counts the items each action acts on and names the skipped ones', async () => {
     await mountInbox()
-    await check(FRESH, KEV, OUTDATED, EXPIRING)
+    await check(FRESH, KEV, INCONCLUSIVE, EXPIRING)
 
     for (const within of ['[role="toolbar"]', '.list-summary']) {
       const accept = buttonOf('Accept 1', within)
@@ -293,7 +344,7 @@ describe('InboxView bulk actions', () => {
     await mountInbox()
     await check(FRESH)
     vi.mocked(bulkAcceptProposals).mockResolvedValue([
-      { id: 1, vulnId: FRESH.vulnId, outcome: 'outdated' },
+      { id: 1, vulnId: FRESH.vulnId, outcome: 'conflict' },
     ])
 
     await press('a')
@@ -302,8 +353,8 @@ describe('InboxView bulk actions', () => {
 
     expect(notifySuccess).not.toHaveBeenCalled()
     expect(notifyNotice).toHaveBeenCalledExactlyOnceWith(
-      'Accepted 0, skipped 1 (outdated)',
-      `${FRESH.vulnId} outdated`,
+      'Accepted 0, skipped 1 (changed meanwhile)',
+      `${FRESH.vulnId} changed meanwhile`,
     )
     expect(checkedKeys()).toEqual([FRESH.key])
   })
