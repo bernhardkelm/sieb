@@ -62,6 +62,7 @@ useToastFocusReturn(item, () => props.toast.open)
   background: var(--color-surface-raised);
   box-shadow: var(--shadow-md);
   color: var(--color-text);
+  pointer-events: auto;
 }
 
 .toast.success {

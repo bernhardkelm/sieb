@@ -23,7 +23,11 @@ const detached = computed(() => props.sticky && target !== null)
 
 <template>
   <Teleport :to="target ?? 'body'" :disabled="!detached" defer>
-    <div class="actions" :class="{ sticky, detached }">
+    <div
+      class="actions"
+      :class="{ sticky, detached }"
+      :data-panel-actions="sticky ? '' : undefined"
+    >
       <KeyHint class="submit-hint" decorative :keys="[MODIFIER_KEY, 'Enter']" />
       <BaseButton variant="ghost" @click="$emit('cancel')">Cancel</BaseButton>
       <BaseButton

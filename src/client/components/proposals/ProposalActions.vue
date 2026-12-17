@@ -25,7 +25,7 @@ const decidable = computed(() => isDecidableVerdict(props.detail.proposal.verdic
 </script>
 
 <template>
-  <div class="proposal-actions">
+  <div class="proposal-actions" data-panel-actions>
     <ConflictNotice v-if="conflict" @acknowledge="$emit('acknowledge')" />
     <p v-else-if="chordRefused" class="arm-hint" role="status">
       {{ MODIFIER_KEY }} Enter accepts once this proposal has been read: click into it or scroll
