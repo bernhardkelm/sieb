@@ -4,7 +4,7 @@
 # container of its own. At runtime it needs only the MCP server SDK and zod for the inspect
 # server, the rest is Node built-ins.
 
-# node:26.13.0-alpine3.24, pinned by its multi-platform index digest
+# base image pinned by its multi-platform index digest
 ARG NODE_IMAGE=node:26.13.0-alpine3.24@sha256:8996bb5821d62a8fd9bb27c1cb07462f3fdce6e47d640c6a881ead0b064ce216
 
 # pure JavaScript packages, installed once on the build platform from the lockfile
