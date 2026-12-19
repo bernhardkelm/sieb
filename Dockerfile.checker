@@ -4,7 +4,7 @@
 # container of its own. At runtime it needs only the MCP server SDK and zod for the inspect
 # server, the rest is Node built-ins.
 
-# node:26.13.0-alpine3.24, pinned by its multi-platform index digest
+# base image pinned by its multi-platform index digest
 ARG NODE_IMAGE=node:26.13.0-alpine3.24@sha256:8996bb5821d62a8fd9bb27c1cb07462f3fdce6e47d640c6a881ead0b064ce216
 
 # pure JavaScript packages, installed once on the build platform from the lockfile
@@ -12,6 +12,9 @@ FROM --platform=$BUILDPLATFORM ${NODE_IMAGE} AS deps
 WORKDIR /app
 COPY package.json package-lock.json ./
 RUN npm ci --omit=dev --ignore-scripts
+# empty keeps the version in package.json
+ARG SIEB_VERSION=
+RUN if [ -n "$SIEB_VERSION" ]; then npm pkg set version="$SIEB_VERSION"; fi
 
 # downloads run on the build platform, TARGETARCH picks the binaries of the target platform
 FROM --platform=$BUILDPLATFORM ${NODE_IMAGE} AS tools
@@ -74,7 +77,7 @@ COPY --from=tools /out/crane /out/syft /out/claude /usr/local/bin/
 ENV NODE_ENV=production \
     SIEB_CHECKER_WORKDIR=/work
 WORKDIR /app
-COPY package.json ./
+COPY --from=deps /app/package.json ./
 COPY --from=deps /app/node_modules/@modelcontextprotocol ./node_modules/@modelcontextprotocol
 COPY --from=deps /app/node_modules/zod ./node_modules/zod
 # all of core: the worker imports its shared limits and validators as values

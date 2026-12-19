@@ -8,6 +8,9 @@ COPY package.json package-lock.json ./
 RUN npm ci
 COPY . .
 RUN npm run build-only && npm prune --omit=dev
+# empty keeps the version in package.json, which the server reads at runtime
+ARG SIEB_VERSION=
+RUN if [ -n "$SIEB_VERSION" ]; then npm pkg set version="$SIEB_VERSION"; fi
 
 FROM node:26.13.0-alpine3.24
 ENV NODE_ENV=production \
@@ -18,7 +21,7 @@ ENV NODE_ENV=production \
 WORKDIR /app
 COPY --from=build /app/node_modules ./node_modules
 COPY --from=build /app/dist ./dist
-COPY package.json ./
+COPY --from=build /app/package.json ./
 COPY src/core ./src/core
 COPY src/server ./src/server
 RUN mkdir /data && chown node:node /data

@@ -9,8 +9,8 @@ you see. sieb is maintained in spare time, and reports are handled on a best-eff
 
 ## Supported versions
 
-Fixes land on `main` and ship with the next release. Only the latest release is supported, for
-both images, `sieb` and `sieb-checker`.
+Fixes land on `main` and ship with the next patch release, which is cut every night when `main`
+changed. Only the latest release is supported, for both images, `sieb` and `sieb-checker`.
 
 ## Scope
 

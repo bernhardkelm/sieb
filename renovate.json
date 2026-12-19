@@ -1,16 +1,19 @@
 {
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
-  "extends": ["config:recommended", "group:allNonMajor"],
-  "minimumReleaseAge": "5 days",
-  "dockerfile": {
-    "pinDigests": true
-  },
+  "description": [
+    "rangeStrategy bump turns an in-range npm update into a range bump, so a real npm install regenerates the lockfile instead of Renovate's in-place lockfile surgery. engines keeps auto, a bumped minimum Node would lock out older runtimes for no reason.",
+    "A Node.js major moves the Dockerfile images, .nvmrc (the CI runtime) and @types/node together in one pull request."
+  ],
+  "rangeStrategy": "bump",
   "packageRules": [
     {
-      "description": "eslint-plugin-oxlint peer-pins the oxlint minor, their majors must land together",
-      "matchPackageNames": ["oxlint", "eslint-plugin-oxlint"],
+      "matchDepTypes": ["engines"],
+      "rangeStrategy": "auto"
+    },
+    {
+      "matchPackageNames": ["node", "@types/node"],
       "matchUpdateTypes": ["major"],
-      "groupName": "oxlint"
+      "groupName": "Node.js"
     }
   ]
 }
