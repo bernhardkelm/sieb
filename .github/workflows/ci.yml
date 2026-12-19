@@ -60,6 +60,8 @@ jobs:
     # pull requests and manual runs only build, there is no preview deployment to publish for
     env:
       PUBLISH: ${{ github.event_name == 'push' }}
+      # a tag build stamps its tag into package.json, other builds keep the committed version
+      SIEB_VERSION: ${{ github.ref_type == 'tag' && github.ref_name || '' }}
 
     steps:
       - uses: actions/checkout@v7
@@ -105,6 +107,7 @@ jobs:
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
           annotations: ${{ steps.meta.outputs.annotations }}
+          build-args: SIEB_VERSION=${{ env.SIEB_VERSION }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
 
@@ -116,6 +119,7 @@ jobs:
           platforms: linux/amd64
           load: true
           tags: sieb-checker:ci
+          build-args: SIEB_VERSION=${{ env.SIEB_VERSION }}
           cache-from: type=gha,scope=checker
 
       # the module graphs load, both config checks refuse to start, the inspect server answers
@@ -168,5 +172,6 @@ jobs:
           tags: ${{ steps.checker-meta.outputs.tags }}
           labels: ${{ steps.checker-meta.outputs.labels }}
           annotations: ${{ steps.checker-meta.outputs.annotations }}
+          build-args: SIEB_VERSION=${{ env.SIEB_VERSION }}
           cache-from: type=gha,scope=checker
           cache-to: type=gha,scope=checker,mode=max

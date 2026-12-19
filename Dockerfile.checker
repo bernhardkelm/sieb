@@ -12,6 +12,9 @@ FROM --platform=$BUILDPLATFORM ${NODE_IMAGE} AS deps
 WORKDIR /app
 COPY package.json package-lock.json ./
 RUN npm ci --omit=dev --ignore-scripts
+# empty keeps the version in package.json
+ARG SIEB_VERSION=
+RUN if [ -n "$SIEB_VERSION" ]; then npm pkg set version="$SIEB_VERSION"; fi
 
 # downloads run on the build platform, TARGETARCH picks the binaries of the target platform
 FROM --platform=$BUILDPLATFORM ${NODE_IMAGE} AS tools
@@ -74,7 +77,7 @@ COPY --from=tools /out/crane /out/syft /out/claude /usr/local/bin/
 ENV NODE_ENV=production \
     SIEB_CHECKER_WORKDIR=/work
 WORKDIR /app
-COPY package.json ./
+COPY --from=deps /app/package.json ./
 COPY --from=deps /app/node_modules/@modelcontextprotocol ./node_modules/@modelcontextprotocol
 COPY --from=deps /app/node_modules/zod ./node_modules/zod
 # all of core: the worker imports its shared limits and validators as values
