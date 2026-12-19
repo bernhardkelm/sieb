@@ -9,10 +9,10 @@ MESSAGE="${2:-}"
 NOTES="${NOTES:-}"
 
 usage() {
-  echo "Usage:   make release <x.x.x | major | minor | patch> \"release notes\""
+  echo "Usage:   make release <x.x.x | major | minor | patch> [\"release notes\"]"
   echo "         make release <x.x.x | major | minor | patch> NOTES=notes.md"
-  echo "Example: make release 0.1.0 \"First release\""
-  echo "         make release patch \"Fix sync status\"   (bumps the latest tag's patch)"
+  echo "Example: make release minor \"Risk grid on the home page\"   (bumps the latest tag's minor)"
+  echo "         make release minor   (GitHub generates the release notes)"
 }
 
 if [ -z "$VERSION" ]; then
@@ -23,12 +23,6 @@ fi
 
 if [ -n "$NOTES" ] && [ -n "$MESSAGE" ]; then
   echo "Error: pass either a message or NOTES=<file>, not both."
-  usage
-  exit 1
-fi
-
-if [ -z "$NOTES" ] && [ -z "$MESSAGE" ]; then
-  echo "Error: a message or NOTES=<file> is required."
   usage
   exit 1
 fi
@@ -99,27 +93,24 @@ if git rev-parse -q --verify "refs/tags/$VERSION" >/dev/null 2>&1; then
   exit 1
 fi
 
-# --no-git-tag-version, npm's own tag would be `v`-prefixed and miss the CI trigger
-echo "Bumping package version to $VERSION ..."
-npm version "$VERSION" --no-git-tag-version >/dev/null
-git add package.json package-lock.json
-git commit -m "Release $VERSION"
-
-echo "Pushing main ..."
-git push origin main
-
+# the tag is the version, the tag build stamps it into the images
 echo "Tagging $VERSION ..."
 if [ -n "$NOTES" ]; then
   git tag -a "$VERSION" -F "$NOTES"
-else
+  NOTES_ARGS=(--notes-file "$NOTES")
+elif [ -n "$MESSAGE" ]; then
   git tag -a "$VERSION" -m "$MESSAGE"
+  NOTES_ARGS=(--notes "$MESSAGE")
+else
+  git tag -a "$VERSION" -m "Release $VERSION"
+  NOTES_ARGS=(--generate-notes)
 fi
 
 echo "Pushing tag to origin ..."
-git push origin "$VERSION"
+git push origin "refs/tags/$VERSION"
 
 echo "Creating GitHub release $VERSION ..."
-git tag -l --format='%(contents)' "$VERSION" | gh release create "$VERSION" --title "$VERSION" --notes-file -
+gh release create "$VERSION" --verify-tag --title "$VERSION" "${NOTES_ARGS[@]}"
 
 if [ "${VERSION%%.*}" = "0" ]; then
   TAGS="$VERSION, ${VERSION%.*} and latest"
