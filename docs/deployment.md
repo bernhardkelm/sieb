@@ -48,7 +48,8 @@ docker pull ghcr.io/bernhardkelm/sieb:<version>
 Releases publish the tags `x.y.z`, `x.y` and `latest`, without a `v` prefix. There is no bare
 major tag while sieb is 0.x, and a prerelease gets only its full version. `edge` follows `main`,
 and every published build also gets a `sha-<commit>` tag. Images are built for `linux/amd64` and
-`linux/arm64`. Pin an exact version in production.
+`linux/arm64`. Pin an exact version in production. Patch releases carry fixes and dependency
+updates and are cut automatically, at most one a night.
 
 The image runs as the unprivileged `node` user (uid 1000) and sets `NODE_ENV=production`,
 `SIEB_SOURCE=incluster`, `SIEB_HOST=0.0.0.0`, `SIEB_PORT=3100` and `SIEB_DB_PATH=/data/sieb.db`.

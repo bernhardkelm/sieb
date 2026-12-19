@@ -310,19 +310,43 @@ reference states contracts completely.
 - Sentence case headings, at most three levels. Links name their target and use the anchors of the
   headings in the target document.
 
+## Dependency updates
+
+Renovate runs nightly and opens pull requests for npm packages, Dockerfile base images and GitHub
+Actions. Non-major updates merge once CI is green, that is the required `check` and `image` jobs.
+Majors wait for a review. `renovate.json` holds the rules specific to sieb:
+
+- npm updates bump the range in `package.json` (`rangeStrategy` `bump`), so the lockfile comes from
+  a real `npm install`. The `engines` range is left alone.
+- A Node.js major moves the Dockerfile images, `.nvmrc` and `@types/node` in one pull request.
+
+The tool versions in `Dockerfile.checker` (crane, syft and Claude Code with their checksums) and its
+Alpine package pins are updated by hand, see
+[Updating Claude Code in the image](#updating-claude-code-in-the-image).
+
 ## Releasing
 
-Releases are cut from an up-to-date, clean `main` with the GitHub CLI (`gh`) logged in:
+The tag is the version. Nothing commits a version bump to `main`: a tag build passes the tag to
+both images as the `SIEB_VERSION` build argument, which sets the version in their `package.json`.
+sieb reports it in `/api/me`, the MCP server info and the source code link. Every other build reports
+the version committed in `package.json`.
+
+Patch releases come from a release train every night. When `main` moved since the latest tag and CI
+on its head passed, it tags the next patch and creates the GitHub release with generated
+notes. Merged fixes and dependency updates ship that way without a manual step.
+
+Cut a minor or major release for features and breaking changes from an up-to-date, clean `main`
+with the GitHub CLI (`gh`) logged in:
 
 ```sh
-make release x.y.z "Short release notes"
-make release patch NOTES=notes.md
+make release minor "Short release notes"
+make release major NOTES=notes.md
+make release minor
 ```
 
-The first argument is an explicit `x.y.z` or a bump keyword (`major`, `minor`, `patch`) applied to the
-latest tag. The script bumps `package.json` and `package-lock.json`, commits `Release x.y.z`, pushes
-`main`, pushes an annotated tag and creates the GitHub release from the tag body. Tags have no `v`
-prefix.
+The first argument is a bump keyword (`major`, `minor`, `patch`) applied to the latest tag, or an
+explicit `x.y.z`. The script pushes an annotated tag and creates the GitHub release with the given
+notes, or with notes GitHub generates when you pass none. Tags have no `v` prefix.
 
 CI builds the images on every run but publishes them to `ghcr.io/bernhardkelm/sieb` and
 `ghcr.io/bernhardkelm/sieb-checker` only on pushes, after the checks pass:

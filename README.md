@@ -133,7 +133,7 @@ Reference
 
 Project
 
-- [CONTRIBUTING.md](CONTRIBUTING.md): development setup, scripts, code layout, releasing
+- [CONTRIBUTING.md](CONTRIBUTING.md): development setup, scripts, code layout, dependency updates, releasing
 - [SECURITY.md](SECURITY.md): reporting a vulnerability, scope
 
 ## License
