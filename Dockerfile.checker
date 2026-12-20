@@ -1,11 +1,11 @@
-# syntax=docker/dockerfile:1
+# syntax=docker/dockerfile:1@sha256:572cebbc2b15e6f84c077742952674889cb63cd5e9b80abdffcbe587b6f19183
 # sieb-checker: the Auto-check worker. One image, two commands: the checker (default) and the
 # fetcher (src/checker/fetcher/fetcherMain.ts), which pulls images and checks out source in a
 # container of its own. At runtime it needs only the MCP server SDK and zod for the inspect
 # server, the rest is Node built-ins.
 
 # base image pinned by its multi-platform index digest
-ARG NODE_IMAGE=node:26.13.0-alpine3.24@sha256:8996bb5821d62a8fd9bb27c1cb07462f3fdce6e47d640c6a881ead0b064ce216
+ARG NODE_IMAGE=node:26.15.0-alpine3.24@sha256:5ad993aa6dbdfde1ee44f2e9d3cfba127e9985815965d4269b7ade77b54a8392
 
 # pure JavaScript packages, installed once on the build platform from the lockfile
 FROM --platform=$BUILDPLATFORM ${NODE_IMAGE} AS deps
