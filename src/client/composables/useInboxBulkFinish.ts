@@ -47,13 +47,14 @@ export const useInboxBulkFinish = (
 
     selection.checkedIds.value = withoutKeys(selection.checkedIds.value, handledKeys(results))
 
+    bulkProgress.refreshing()
+    await settle.refresh()
+
+    // bump after the refetch, the watcher refetch it starts would discard the awaited one
     if (text.wrote) {
       dataVersion.bump()
     }
 
-    bulkProgress.refreshing()
-
-    await settle.refresh()
     open.value = false
     bulkProgress.end()
 
