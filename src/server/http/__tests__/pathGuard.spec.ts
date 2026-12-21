@@ -57,27 +57,33 @@ const raw = (
   })
 
 describe('pathGuard over a real listener', () => {
+  it.each(['/mcp/../api/me', '/mcp/./../api/me', '/mcp%2f..%2fapi/me', '/mcp/..%5capi/me'])(
+    'answers 400 for %s before identity',
+    async (target) => {
+      const response = await raw(target, { 'X-authentik-username': 'mallory' })
+
+      expect(response.status).toBe(400)
+      expect(JSON.parse(response.body)).toEqual({ error: 'invalid_path' })
+    },
+  )
+
   it.each([
+    '/mcp\\..\\api/me',
     '/mcp/%2e%2e/api/me',
     '/mcp/%2E%2E/api/me',
-    '/mcp/../api/me',
     '/mcp/.%2e/api/me',
     '/mcp/%2e./api/me',
-    '/mcp/./../api/me',
     '/mcp/%2e/x',
-    '/mcp%2f..%2fapi/me',
-    '/mcp/..%5capi/me',
     '/.well-known/oauth-protected-resource/%2e%2e/%2e%2e/api/me?x=1',
-  ])('answers 400 for %s before identity', async (target) => {
-    const response = await raw(target, { 'X-authentik-username': 'mallory' })
+  ])(
+    'gets a 400 for %s, the Node adapter refuses backslashes and encoded dot segments itself',
+    async (target) => {
+      const response = await raw(target, { 'X-authentik-username': 'mallory' })
 
-    expect(response.status).toBe(400)
-    expect(JSON.parse(response.body)).toEqual({ error: 'invalid_path' })
-  })
-
-  it('gets a 400 for backslash targets, the Node adapter refuses those itself', async () => {
-    expect((await raw('/mcp\\..\\api/me', { 'X-authentik-username': 'mallory' })).status).toBe(400)
-  })
+      expect(response.status).toBe(400)
+      expect(response.body).toBe('')
+    },
+  )
 
   it('lets ordinary targets through, dots inside segments and in the query included', async () => {
     const me = await raw('/api/me?return=../x', { 'X-authentik-username': 'alice' })
