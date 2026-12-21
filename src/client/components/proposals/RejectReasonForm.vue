@@ -21,6 +21,7 @@ const emit = defineEmits<{ confirm: [reason: string]; cancel: [] }>()
 
 const id = useId()
 const reason = ref('')
+const field = ref<HTMLTextAreaElement | null>(null)
 const submitted = ref(false)
 
 const messages = computed(() => {
@@ -59,6 +60,16 @@ const onKeydown = (event: KeyboardEvent): void => {
     }
   }
 }
+
+/**
+ * Focuses the reason.
+ * @returns {void}
+ */
+const focus = (): void => {
+  field.value?.focus()
+}
+
+defineExpose({ focus })
 </script>
 
 <template>
@@ -66,6 +77,7 @@ const onKeydown = (event: KeyboardEvent): void => {
     <label :for="id" class="label">Reason</label>
     <textarea
       :id="id"
+      ref="field"
       v-model="reason"
       class="reason"
       required

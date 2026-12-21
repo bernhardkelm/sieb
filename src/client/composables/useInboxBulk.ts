@@ -1,19 +1,21 @@
-import { computed, ref, shallowRef, type ComputedRef, type Ref } from 'vue'
+import { computed, ref, shallowRef, type ComputedRef, type DeepReadonly, type Ref } from 'vue'
 
 import type { InboxItem, ProposalInboxItem } from '#core/inbox/inboxItem.ts'
 import { bulkAcceptProposals, bulkRejectProposals } from '@/api/proposalBulkApi'
 import {
   acceptBlockedBy,
   bulkTargetsOf,
+  isBulkAcceptable,
   rejectBlockedBy,
   type InboxBulkTargets,
 } from '@/components/inbox/inboxBulkTargets'
 import { inboxBulkCounts, type InboxBulkCounts } from '@/components/inbox/inboxBulkCounts'
 import { acceptItems } from '@/components/inbox/inboxBulkResults'
+import { useBulkProgress, type BulkProgress } from '@/composables/useBulkProgress'
 import type { ListSelection } from '@/composables/useListSelection'
-import { useInboxBulkFinish } from '@/composables/useInboxBulkFinish'
+import { useInboxBulkFinish, type InboxSettle } from '@/composables/useInboxBulkFinish'
+import { bulkFailureTitle } from '@/format/bulkProposalText'
 import { runUnlessBlocked } from '@/toast/blockedNotice'
-import { notifyError } from '@/toast/toastManager'
 import { notifyUnlessValidation } from '@/toast/validationNotice'
 
 export interface InboxBulk {
@@ -26,7 +28,10 @@ export interface InboxBulk {
   acceptProposals: Ref<readonly ProposalInboxItem[]>
   acceptOpen: Ref<boolean>
   rejectOpen: Ref<boolean>
-  busy: Ref<boolean>
+  /** Progress of the running accept or reject, null while none runs */
+  progress: DeepReadonly<Ref<BulkProgress | null>>
+  /** Whether the user asked to stop after the current request */
+  stopping: Readonly<Ref<boolean>>
   /** Failure of the last reject, its validation errors show in the dialog */
   rejectError: Ref<unknown>
   /** Opens the accept confirmation, or names why it cannot run */
@@ -35,6 +40,8 @@ export interface InboxBulk {
   openReject: () => void
   accept: () => Promise<void>
   reject: (reason: string) => Promise<void>
+  /** Sends no further request of the running accept or reject */
+  stop: () => void
 }
 
 /** Open state of the two dialogs, created before the list cursor so it can pause the keys */
@@ -46,29 +53,31 @@ export interface InboxBulkDialogs {
 const BLOCKED_TITLE = 'Not available'
 
 /**
- * Drives the bulk accept and reject of the checked proposals in the Inbox. Accept takes every
- * checked proposal as shown when the confirmation opened, a refetch behind the dialog does not
- * change what is confirmed; the server skips inconclusive ones and those whose decisions changed
- * meanwhile. Reject sends one reason for all. Afterwards one toast sums up the outcome, the handled
- * rows are unchecked, skipped ones stay checked, and the Inbox is refetched.
+ * Drives the bulk accept and reject of the checked proposals in the Inbox. Accept sends every
+ * checked proposal with a decidable verdict as shown when the confirmation opened, a refetch
+ * behind the dialog does not change what is confirmed; inconclusive ones stay checked without a
+ * request and the server skips those whose decisions changed meanwhile. Reject sends one reason for all. Both run in small requests while the dialog shows
+ * the progress and can stop after the current request. Afterwards one toast sums up the outcome,
+ * the handled rows are unchecked, skipped and unsent ones stay checked, and the Inbox is
+ * refetched.
  * @param {ListSelection<string>} selection - Cursor and checked rows of the list
  * @param {Readonly<Ref<ReadonlyMap<string, InboxItem>>>} byKey - Listed items by key
- * @param {() => Promise<void>} settle - Refetches the Inbox and focuses the cursor row
+ * @param {InboxSettle} settle - Refetch and refocus of the Inbox
  * @param {InboxBulkDialogs} dialogs - Open state of the accept and reject dialogs
  * @returns {InboxBulk} - Targets, dialog state and the actions
  */
 export const useInboxBulk = (
   selection: ListSelection<string>,
   byKey: Readonly<Ref<ReadonlyMap<string, InboxItem>>>,
-  settle: () => Promise<void>,
+  settle: InboxSettle,
   { acceptOpen, rejectOpen }: InboxBulkDialogs,
 ): InboxBulk => {
-  const finish = useInboxBulkFinish(selection, settle)
+  const bulkProgress = useBulkProgress()
+  const finish = useInboxBulkFinish(selection, settle, bulkProgress)
   const targets = computed(() => bulkTargetsOf(selection.checkedInOrder.value, byKey.value))
   const acceptBlocked = computed(() => acceptBlockedBy(targets.value))
   const rejectBlocked = computed(() => rejectBlockedBy(targets.value))
   const acceptProposals = shallowRef<readonly ProposalInboxItem[]>([])
-  const busy = ref(false)
   const rejectError = ref<unknown>(null)
 
   /**
@@ -76,47 +85,35 @@ export const useInboxBulk = (
    * @returns {Promise<void>} - Resolves once settled
    */
   const accept = async (): Promise<void> => {
-    const items = acceptItems(acceptProposals.value)
+    const items = acceptItems(acceptProposals.value.filter(isBulkAcceptable))
 
-    busy.value = true
-
-    try {
-      const results = await bulkAcceptProposals(items)
-
-      acceptOpen.value = false
-      await finish('Accepted', results)
-    } catch (error) {
-      acceptOpen.value = false
-      notifyError('Proposals not accepted', error)
-      await settle()
-    } finally {
-      busy.value = false
-    }
+    bulkProgress.start(items.length)
+    await finish('Accepted', await bulkAcceptProposals(items, bulkProgress.runOptions), acceptOpen)
   }
 
   /**
-   * Rejects the checked proposals with one reason, a validation error keeps the dialog open.
+   * Rejects the checked proposals with one reason. A first request that fails keeps the dialog
+   * open with its error, nothing was rejected then.
    * @param {string} reason - Why the proposals are wrong
    * @returns {Promise<void>} - Resolves once settled
    */
   const reject = async (reason: string): Promise<void> => {
     const ids = targets.value.proposals.map((item) => item.refs.proposalId)
 
-    busy.value = true
     rejectError.value = null
+    bulkProgress.start(ids.length)
 
-    try {
-      const results = await bulkRejectProposals(ids, reason.trim())
+    const outcome = await bulkRejectProposals(ids, reason.trim(), bulkProgress.runOptions)
 
-      rejectOpen.value = false
-      await finish('Rejected', results)
-    } catch (error) {
-      rejectError.value = error
+    if (outcome.results.length === 0 && outcome.error !== null) {
+      rejectError.value = outcome.error
+      bulkProgress.end()
+      notifyUnlessValidation(bulkFailureTitle('Rejected', ids.length), outcome.error)
 
-      notifyUnlessValidation('Proposals not rejected', error)
-    } finally {
-      busy.value = false
+      return
     }
+
+    await finish('Rejected', outcome, rejectOpen)
   }
 
   /**
@@ -149,11 +146,13 @@ export const useInboxBulk = (
     acceptProposals,
     acceptOpen,
     rejectOpen,
-    busy,
+    progress: bulkProgress.progress,
+    stopping: bulkProgress.stopping,
     rejectError,
     openAccept,
     openReject,
     accept,
     reject,
+    stop: bulkProgress.stop,
   }
 }

@@ -1,7 +1,13 @@
 import { describe, expect, it } from 'vitest'
 
 import type { BulkProposalOutcome, BulkProposalResult } from '#core/proposalBulk.ts'
-import { bulkResultText, inconclusiveNote, outdatedWarning } from '@/format/bulkProposalText'
+import {
+  bulkFailureTitle,
+  bulkProgressText,
+  bulkResultText,
+  inconclusiveNote,
+  outdatedWarning,
+} from '@/format/bulkProposalText'
 
 /**
  * Builds results with one outcome each.
@@ -46,6 +52,36 @@ describe('bulkResultText', () => {
         'CVE-2025-1 changed meanwhile, CVE-2025-2 inconclusive, CVE-2025-3 already closed, CVE-2025-4 changed meanwhile, CVE-2025-5 not found and 2 more',
       wrote: false,
     })
+  })
+})
+
+describe('bulkResultText of a stopped run', () => {
+  it('adds how many proposals it left unsent, after the skips', () => {
+    expect(bulkResultText('Accepted', results('accepted', 'accepted'), 190).title).toBe(
+      'Accepted 2, stopped with 190 left',
+    )
+    expect(bulkResultText('Accepted', results('accepted', 'inconclusive'), 3).title).toBe(
+      'Accepted 1, skipped 1 (inconclusive), stopped with 3 left',
+    )
+  })
+})
+
+describe('bulkFailureTitle', () => {
+  it('counts the proposals left unhandled', () => {
+    expect(bulkFailureTitle('Accepted', 210)).toBe('210 proposals not accepted')
+    expect(bulkFailureTitle('Rejected', 1)).toBe('1 proposal not rejected')
+  })
+})
+
+describe('bulkProgressText', () => {
+  it('counts while writing, names the stop and the reload', () => {
+    const writing = { phase: 'writing', done: 40, total: 230 } as const
+
+    expect(bulkProgressText('Accepting', writing, false)).toBe('Accepting 40 of 230…')
+    expect(bulkProgressText('Accepting', writing, true)).toBe('Stopping after the current request…')
+    expect(bulkProgressText('Rejecting', { ...writing, phase: 'refreshing' }, true)).toBe(
+      'Updating Inbox…',
+    )
   })
 })
 

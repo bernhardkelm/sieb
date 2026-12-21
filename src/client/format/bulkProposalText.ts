@@ -1,5 +1,6 @@
 import type { BulkProposalOutcome, BulkProposalResult } from '#core/proposalBulk.ts'
-import { formatCount } from '@/format/count'
+import type { BulkProgress } from '@/composables/useBulkProgress'
+import { countOf, formatCount } from '@/format/count'
 
 type SkipOutcome = Exclude<BulkProposalOutcome, 'accepted' | 'rejected'>
 
@@ -66,24 +67,28 @@ const skippedList = (skipped: readonly BulkProposalResult[]): string => {
 
 /**
  * Builds the toast of a bulk accept or reject: "Accepted 4, skipped 1 (inconclusive)" with the
- * skipped proposals listed below, or "Rejected 3" when nothing was skipped.
+ * skipped proposals listed below, or "Rejected 3" when nothing was skipped. A stopped run adds
+ * how many proposals it left unsent: "Accepted 40, stopped with 190 left".
  * @param {string} verb - Past tense of the action, Accepted or Rejected
  * @param {readonly BulkProposalResult[]} results - Results of the batch
+ * @param {number} left - Proposals a stopped run did not send, 0 when it ran to the end
  * @returns {BulkResultText} - Title, description and whether anything was written
  */
 export const bulkResultText = (
   verb: string,
   results: readonly BulkProposalResult[],
+  left = 0,
 ): BulkResultText => {
   const skipped = results.filter((result) => isSkip(result.outcome))
   const done = results.length - skipped.length
   const skips = skipped.map((result) => result.outcome as SkipOutcome)
+  const stopped = left > 0 ? `, stopped with ${formatCount(left)} left` : ''
 
   return {
     title:
       skipped.length === 0
-        ? `${verb} ${done}`
-        : `${verb} ${done}, skipped ${skipped.length} (${reasonsText(skips)})`,
+        ? `${verb} ${done}${stopped}`
+        : `${verb} ${done}, skipped ${skipped.length} (${reasonsText(skips)})${stopped}`,
     description: skipped.length === 0 ? undefined : skippedList(skipped),
     wrote: done > 0,
   }
@@ -117,4 +122,35 @@ export const inconclusiveNote = (count: number): string | null => {
   return count === 1
     ? 'Skipped: 1 inconclusive. It stays selected, review it on its own.'
     : `Skipped: ${formatCount(count)} inconclusive. They stay selected, review them one by one.`
+}
+
+/**
+ * Names the proposals a failed request and the ones after it left unhandled.
+ * @param {string} verb - Past tense of the action, Accepted or Rejected
+ * @param {number} count - Proposals not handled
+ * @returns {string} - Such as "210 proposals not accepted"
+ */
+export const bulkFailureTitle = (verb: string, count: number): string =>
+  `${countOf(count, 'proposal')} not ${verb.toLowerCase()}`
+
+/**
+ * Describes a running bulk action: "Accepting 40 of 230…" while requests run, the stop once
+ * asked for, and the reload of the Inbox afterwards.
+ * @param {string} verb - Present participle of the action, Accepting or Rejecting
+ * @param {BulkProgress} progress - Phase and counts
+ * @param {boolean} stopping - Whether the user asked to stop
+ * @returns {string} - Progress text
+ */
+export const bulkProgressText = (
+  verb: string,
+  { phase, done, total }: BulkProgress,
+  stopping: boolean,
+): string => {
+  if (phase === 'refreshing') {
+    return 'Updating Inbox…'
+  }
+
+  return stopping
+    ? 'Stopping after the current request…'
+    : `${verb} ${formatCount(done)} of ${formatCount(total)}…`
 }

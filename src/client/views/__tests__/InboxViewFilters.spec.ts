@@ -233,16 +233,19 @@ describe('InboxView filters', () => {
 
     await router.replace('/inbox?owner=self&kind=proposal')
     await flushPromises()
-    vi.mocked(bulkAcceptProposals).mockResolvedValue([
-      { id: 1, vulnId: OWN.vulnId, outcome: 'accepted' },
-    ])
+    vi.mocked(bulkAcceptProposals).mockResolvedValue({
+      results: [{ id: 1, vulnId: OWN.vulnId, outcome: 'accepted' }],
+      error: null,
+      stopped: false,
+    })
     await press('a')
     buttonOf('Accept 1', '[role="dialog"]')!.click()
     await flushPromises()
 
-    expect(bulkAcceptProposals).toHaveBeenCalledExactlyOnceWith([
-      { id: 1, expectedDecisionIds: OWN.currentDecisionIds },
-    ])
+    expect(bulkAcceptProposals).toHaveBeenCalledExactlyOnceWith(
+      [{ id: 1, expectedDecisionIds: OWN.currentDecisionIds }],
+      expect.any(Object),
+    )
   })
 
   it('focuses the search with /, the list keys still move the cursor after Escape', async () => {
