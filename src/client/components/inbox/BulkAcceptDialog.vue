@@ -5,7 +5,7 @@ import type { ProposalInboxItem } from '#core/inbox/inboxItem.ts'
 import BaseButton from '@/components/common/BaseButton.vue'
 import BaseDialog from '@/components/common/BaseDialog.vue'
 import CalloutBox from '@/components/common/CalloutBox.vue'
-import BulkProgressPanel from '@/components/inbox/BulkProgressPanel.vue'
+import BulkProgressPanel from '@/components/common/BulkProgressPanel.vue'
 import { isBulkAcceptable } from '@/components/inbox/inboxBulkTargets'
 import type { BulkProgress } from '@/composables/useBulkProgress'
 import { inconclusiveNote, outdatedWarning } from '@/format/bulkProposalText'
@@ -60,7 +60,7 @@ const onOpenAutoFocus = (event: Event): void => {
   >
     <BulkProgressPanel
       v-if="progress"
-      verb="Accepting"
+      :words="{ verb: 'Accepting', noun: { singular: 'proposal' } }"
       :progress="progress"
       :stopping="stopping"
       @stop="$emit('stop')"

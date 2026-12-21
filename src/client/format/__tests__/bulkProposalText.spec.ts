@@ -3,7 +3,6 @@ import { describe, expect, it } from 'vitest'
 import type { BulkProposalOutcome, BulkProposalResult } from '#core/proposalBulk.ts'
 import {
   bulkFailureTitle,
-  bulkProgressText,
   bulkResultText,
   inconclusiveNote,
   outdatedWarning,
@@ -70,18 +69,6 @@ describe('bulkFailureTitle', () => {
   it('counts the proposals left unhandled', () => {
     expect(bulkFailureTitle('Accepted', 210)).toBe('210 proposals not accepted')
     expect(bulkFailureTitle('Rejected', 1)).toBe('1 proposal not rejected')
-  })
-})
-
-describe('bulkProgressText', () => {
-  it('counts while writing, names the stop and the reload', () => {
-    const writing = { phase: 'writing', done: 40, total: 230 } as const
-
-    expect(bulkProgressText('Accepting', writing, false)).toBe('Accepting 40 of 230…')
-    expect(bulkProgressText('Accepting', writing, true)).toBe('Stopping after the current request…')
-    expect(bulkProgressText('Rejecting', { ...writing, phase: 'refreshing' }, true)).toBe(
-      'Updating Inbox…',
-    )
   })
 })
 

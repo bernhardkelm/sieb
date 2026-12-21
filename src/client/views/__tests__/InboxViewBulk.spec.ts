@@ -347,7 +347,7 @@ describe('InboxView bulk actions', () => {
     expect(dialog.querySelector('[role="progressbar"]')?.getAttribute('aria-valuetext')).toBe(
       '1 of 2',
     )
-    expect(statusText()).toBe('Accepting 1 of 2…')
+    expect(statusText()).toBe('Accepting 1 of 2 proposals…')
     expect(document.activeElement).toBe(stop)
 
     await press('Escape')
@@ -412,7 +412,7 @@ describe('InboxView bulk actions', () => {
     buttonOf('Reject 2', '[role="dialog"]').click()
     await flushPromises()
 
-    expect(statusText()).toBe('Rejecting 0 of 2…')
+    expect(statusText()).toBe('Rejecting 0 of 2 proposals…')
     expect(document.activeElement).toBe(buttonOf('Stop', '[role="dialog"]'))
 
     run.finish({ results: [], error: new Error('offline'), stopped: false })

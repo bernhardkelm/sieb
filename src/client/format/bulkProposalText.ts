@@ -1,5 +1,4 @@
 import type { BulkProposalOutcome, BulkProposalResult } from '#core/proposalBulk.ts'
-import type { BulkProgress } from '@/composables/useBulkProgress'
 import { countOf, formatCount } from '@/format/count'
 
 type SkipOutcome = Exclude<BulkProposalOutcome, 'accepted' | 'rejected'>
@@ -132,25 +131,3 @@ export const inconclusiveNote = (count: number): string | null => {
  */
 export const bulkFailureTitle = (verb: string, count: number): string =>
   `${countOf(count, 'proposal')} not ${verb.toLowerCase()}`
-
-/**
- * Describes a running bulk action: "Accepting 40 of 230…" while requests run, the stop once
- * asked for, and the reload of the Inbox afterwards.
- * @param {string} verb - Present participle of the action, Accepting or Rejecting
- * @param {BulkProgress} progress - Phase and counts
- * @param {boolean} stopping - Whether the user asked to stop
- * @returns {string} - Progress text
- */
-export const bulkProgressText = (
-  verb: string,
-  { phase, done, total }: BulkProgress,
-  stopping: boolean,
-): string => {
-  if (phase === 'refreshing') {
-    return 'Updating Inbox…'
-  }
-
-  return stopping
-    ? 'Stopping after the current request…'
-    : `${verb} ${formatCount(done)} of ${formatCount(total)}…`
-}

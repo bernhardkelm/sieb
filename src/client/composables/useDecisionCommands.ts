@@ -1,13 +1,11 @@
-import type { BulkDecisionResult } from '#core/decisionApiTypes.ts'
 import type { Decision } from '#core/decision.ts'
 import type { FindingKey } from '#core/finding.ts'
 import type { DecisionView } from '#core/findingView.ts'
 import { createDecision, revokeDecision, updateDecision } from '@/api/decisionsApi'
-import type { BulkTarget } from '@/components/decision/bulkTargets'
 import type { DecisionFormValue } from '@/components/decision/decisionFormModel'
 import { decisionPatch } from '@/components/decision/decisionPatch'
 import { decisionRequest } from '@/components/decision/decisionRequests'
-import { useBulkDecide } from '@/composables/useBulkDecide'
+import { useBulkDecide, type BulkDecide } from '@/composables/useBulkDecide'
 import { useDecisionSettle } from '@/composables/useDecisionSettle'
 import { shortImageName } from '@/format/imageName'
 import { STATUS_LABELS } from '@/format/labels'
@@ -22,7 +20,7 @@ export interface DecisionCommands {
   ) => Promise<DecisionView>
   reconfirm: (decision: Decision) => Promise<DecisionView>
   revoke: (decisionId: number, comment: string) => Promise<DecisionView>
-  bulkDecide: (targets: BulkTarget[], value: DecisionFormValue) => Promise<BulkDecisionResult>
+  bulkDecide: BulkDecide
 }
 
 /**

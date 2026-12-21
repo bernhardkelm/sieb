@@ -153,6 +153,33 @@ describe('useDecisionCommands', () => {
     expect(notifyError).toHaveBeenCalledWith('Bulk decision incomplete', failure)
   })
 
+  it('reports the progress in findings and stops between CVEs', async () => {
+    await loadFindings([buildFindingView({ id: 1, vulnId: 'CVE-A', imageRef: NGINX })])
+    vi.mocked(createBulkDecisions).mockResolvedValue({
+      created: [written({ id: 7, vulnId: 'CVE-A', imageRef: NGINX })],
+      skipped: [],
+    })
+    const onProgress = vi.fn<(done: number, total: number) => void>()
+
+    const outcome = await useDecisionCommands().bulkDecide(
+      [
+        { vulnId: 'CVE-A', imageRefs: [NGINX, REDIS] },
+        { vulnId: 'CVE-B', imageRefs: [NGINX] },
+        { vulnId: 'CVE-C', imageRefs: [NGINX] },
+      ],
+      VALUE,
+      { onProgress, shouldStop: () => onProgress.mock.calls.length === 1 },
+    )
+
+    expect(createBulkDecisions).toHaveBeenCalledOnce()
+    expect(onProgress.mock.calls).toEqual([[2, 4]])
+    expect(outcome.stopped).toBe(true)
+    expect(notifySuccess).toHaveBeenCalledWith(
+      'Accepted: 1 decision, stopped with 2 findings left',
+      undefined,
+    )
+  })
+
   it('marks the findings of created bulk decisions seen', async () => {
     const store = await loadFindings([
       buildFindingView({ id: 1, vulnId: 'CVE-A', imageRef: NGINX }),

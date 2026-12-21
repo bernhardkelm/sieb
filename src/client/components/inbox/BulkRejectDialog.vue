@@ -2,7 +2,7 @@
 import { nextTick, ref, watch } from 'vue'
 
 import BaseDialog from '@/components/common/BaseDialog.vue'
-import BulkProgressPanel from '@/components/inbox/BulkProgressPanel.vue'
+import BulkProgressPanel from '@/components/common/BulkProgressPanel.vue'
 import RejectReasonForm from '@/components/proposals/RejectReasonForm.vue'
 import type { BulkProgress } from '@/composables/useBulkProgress'
 import { countOf } from '@/format/count'
@@ -50,7 +50,7 @@ watch(
   >
     <BulkProgressPanel
       v-if="progress"
-      verb="Rejecting"
+      :words="{ verb: 'Rejecting', noun: { singular: 'proposal' } }"
       :progress="progress"
       :stopping="stopping"
       @stop="$emit('stop')"

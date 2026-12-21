@@ -4,12 +4,15 @@ import { computed, onMounted, ref } from 'vue'
 
 import BaseButton from '@/components/common/BaseButton.vue'
 import type { BulkProgress } from '@/composables/useBulkProgress'
-import { bulkProgressText } from '@/format/bulkProposalText'
+import {
+  bulkProgressLabel,
+  bulkProgressText,
+  type BulkProgressWords,
+} from '@/format/bulkProgressText'
 import { formatCount } from '@/format/count'
 
 const props = defineProps<{
-  /** Present participle of the action, such as Accepting */
-  verb: string
+  words: BulkProgressWords
   progress: Readonly<BulkProgress>
   stopping: boolean
 }>()
@@ -18,14 +21,14 @@ defineEmits<{ stop: [] }>()
 
 const stopButton = ref<InstanceType<typeof BaseButton> | null>(null)
 
-const text = computed(() => bulkProgressText(props.verb, props.progress, props.stopping))
+const text = computed(() => bulkProgressText(props.words, props.progress, props.stopping))
 const remaining = computed(() => 100 - (props.progress.done / props.progress.total) * 100)
 
 /**
  * Names the progress bar for assistive technology.
  * @returns {string} - Such as "Accepting proposals"
  */
-const valueLabel = (): string => `${props.verb} proposals`
+const valueLabel = (): string => bulkProgressLabel(props.words)
 
 /**
  * Reads the progress as counts instead of a percentage.
