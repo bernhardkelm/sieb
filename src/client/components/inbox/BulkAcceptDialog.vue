@@ -5,19 +5,26 @@ import type { ProposalInboxItem } from '#core/inbox/inboxItem.ts'
 import BaseButton from '@/components/common/BaseButton.vue'
 import BaseDialog from '@/components/common/BaseDialog.vue'
 import CalloutBox from '@/components/common/CalloutBox.vue'
+import BulkProgressPanel from '@/components/common/BulkProgressPanel.vue'
 import { isBulkAcceptable } from '@/components/inbox/inboxBulkTargets'
+import type { BulkProgress } from '@/composables/useBulkProgress'
 import { inconclusiveNote, outdatedWarning } from '@/format/bulkProposalText'
 import { countOf } from '@/format/count'
 
 const props = defineProps<{
   /** Checked proposals, the skipped ones included */
   proposals: readonly ProposalInboxItem[]
-  busy: boolean
+  /** Progress of the running accept, null before it starts */
+  progress: Readonly<BulkProgress> | null
+  stopping: boolean
 }>()
 
 const open = defineModel<boolean>('open', { required: true })
 
-defineEmits<{ confirm: [] }>()
+const DESCRIPTION =
+  'Each one becomes its decision as Claude proposed it, without edits. If a decision on a target changes while this dialog is open, its proposal is skipped.'
+
+defineEmits<{ confirm: []; stop: [] }>()
 
 const confirmButton = ref<InstanceType<typeof BaseButton> | null>(null)
 
@@ -26,6 +33,11 @@ const warning = computed(() =>
   outdatedWarning(acceptable.value.filter((item) => item.outdated).length),
 )
 const skipNote = computed(() => inconclusiveNote(props.proposals.length - acceptable.value.length))
+const title = computed(() =>
+  props.progress === null
+    ? `Accept ${countOf(acceptable.value.length, 'proposal')}?`
+    : `Accepting ${countOf(props.progress.total, 'proposal')}`,
+)
 
 /**
  * Focuses the confirm button instead of the close button when the dialog opens.
@@ -41,20 +53,30 @@ const onOpenAutoFocus = (event: Event): void => {
 <template>
   <BaseDialog
     v-model:open="open"
-    :title="`Accept ${countOf(acceptable.length, 'proposal')}?`"
-    description="Each one becomes its decision as Claude proposed it, without edits. If a decision on a target changes while this dialog is open, its proposal is skipped."
+    :title="title"
+    :description="progress === null ? DESCRIPTION : undefined"
+    :dismissible="progress === null"
     @open-auto-focus="onOpenAutoFocus"
   >
-    <CalloutBox v-if="warning" as="p" tone="warning" role="alert">
-      {{ warning }}
-    </CalloutBox>
-    <p v-if="skipNote" class="skip-note">{{ skipNote }}</p>
-    <div class="actions">
-      <BaseButton :disabled="busy" @click="open = false">Cancel</BaseButton>
-      <BaseButton ref="confirmButton" variant="primary" :disabled="busy" @click="$emit('confirm')">
-        Accept {{ acceptable.length }}
-      </BaseButton>
-    </div>
+    <BulkProgressPanel
+      v-if="progress"
+      :words="{ verb: 'Accepting', noun: { singular: 'proposal' } }"
+      :progress="progress"
+      :stopping="stopping"
+      @stop="$emit('stop')"
+    />
+    <template v-else>
+      <CalloutBox v-if="warning" as="p" tone="warning" role="alert">
+        {{ warning }}
+      </CalloutBox>
+      <p v-if="skipNote" class="skip-note">{{ skipNote }}</p>
+      <div class="actions">
+        <BaseButton @click="open = false">Cancel</BaseButton>
+        <BaseButton ref="confirmButton" variant="primary" @click="$emit('confirm')">
+          Accept {{ acceptable.length }}
+        </BaseButton>
+      </div>
+    </template>
   </BaseDialog>
 </template>
 

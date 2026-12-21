@@ -11,12 +11,17 @@ import { expiringItem, kevItem, proposalItem, reopenedItem } from '@/__tests__/i
 import { visibleText } from '@/__tests__/visibleText'
 import { stubWindowLayout, type WindowLayout } from '@/__tests__/windowLayout'
 import { fetchInbox, markInboxSeen } from '@/api/inboxApi'
-import { bulkAcceptProposals, bulkRejectProposals } from '@/api/proposalBulkApi'
+import {
+  bulkAcceptProposals,
+  bulkRejectProposals,
+  type BulkRunOptions,
+  type BulkRunOutcome,
+} from '@/api/proposalBulkApi'
 import { inconclusiveNote, outdatedWarning } from '@/format/bulkProposalText'
 import { NO_PROPOSALS, NONE_ACCEPTABLE, NOTHING_TO_SEE } from '@/components/inbox/inboxBulkTargets'
 import { routes } from '@/router/routes'
 import { useInboxStore } from '@/stores/inboxStore'
-import { notifyNotice, notifySuccess } from '@/toast/toastManager'
+import { notifyError, notifyNotice, notifySuccess } from '@/toast/toastManager'
 
 vi.mock('@/api/inboxApi', () => ({
   fetchInbox: vi.fn<() => Promise<InboxResponse>>(),
@@ -128,11 +133,44 @@ const checkedKeys = (): string[] =>
     row.getAttribute('data-inbox-key')!,
   )
 
+/** Bulk API call held open by a test, with the options the Inbox passed */
+interface HeldRun {
+  options: BulkRunOptions
+  finish: (outcome: BulkRunOutcome) => void
+}
+
+/**
+ * Holds the next bulk accept or reject open until the test finishes it.
+ * @param {typeof bulkAcceptProposals | typeof bulkRejectProposals} api - Mocked API function
+ * @returns {HeldRun} - Options of the call and the function that ends it
+ */
+const holdRun = (api: typeof bulkAcceptProposals | typeof bulkRejectProposals): HeldRun => {
+  const held: HeldRun = { options: {}, finish: () => {} }
+
+  vi.mocked(api).mockImplementation((...args: unknown[]) => {
+    held.options = (args.at(-1) ?? {}) as BulkRunOptions
+
+    return new Promise<BulkRunOutcome>((resolve) => {
+      held.finish = resolve
+    })
+  })
+
+  return held
+}
+
+/**
+ * Returns the text of the progress status in the dialog.
+ * @returns {string | undefined} - Status text
+ */
+const statusText = (): string | undefined =>
+  document.querySelector('[role="dialog"] [role="status"]')?.textContent?.trim()
+
 beforeEach(() => {
   layout = stubWindowLayout(32)
   HTMLElement.prototype.scrollIntoView = vi.fn<HTMLElement['scrollIntoView']>()
   vi.mocked(notifySuccess).mockClear()
   vi.mocked(notifyNotice).mockClear()
+  vi.mocked(notifyError).mockClear()
   vi.mocked(bulkAcceptProposals).mockReset()
   vi.mocked(bulkRejectProposals).mockReset()
   vi.mocked(markInboxSeen)
@@ -164,14 +202,17 @@ describe('InboxView bulk actions', () => {
     expect(document.querySelector('[role="toolbar"]')?.textContent).toContain('5 selected')
   })
 
-  it('accepts the checked proposals after the dialog and keeps the skipped ones checked', async () => {
+  it('accepts the decidable proposals after the dialog and keeps the skipped ones checked', async () => {
     await mountInbox()
     await check(FRESH, KEV, OUTDATED, INCONCLUSIVE)
-    vi.mocked(bulkAcceptProposals).mockResolvedValue([
-      { id: 1, vulnId: FRESH.vulnId, outcome: 'accepted' },
-      { id: 5, vulnId: OUTDATED.vulnId, outcome: 'conflict' },
-      { id: 6, vulnId: INCONCLUSIVE.vulnId, outcome: 'inconclusive' },
-    ])
+    vi.mocked(bulkAcceptProposals).mockResolvedValue({
+      results: [
+        { id: 1, vulnId: FRESH.vulnId, outcome: 'accepted' },
+        { id: 5, vulnId: OUTDATED.vulnId, outcome: 'conflict' },
+      ],
+      error: null,
+      stopped: false,
+    })
 
     await press('a')
 
@@ -185,14 +226,16 @@ describe('InboxView bulk actions', () => {
     buttonOf('Accept 2', '[role="dialog"]').click()
     await flushPromises()
 
-    expect(bulkAcceptProposals).toHaveBeenCalledExactlyOnceWith([
-      { id: 1, expectedDecisionIds: FRESH.currentDecisionIds },
-      { id: 5, expectedDecisionIds: OUTDATED.currentDecisionIds },
-      { id: 6, expectedDecisionIds: INCONCLUSIVE.currentDecisionIds },
-    ])
+    expect(bulkAcceptProposals).toHaveBeenCalledExactlyOnceWith(
+      [
+        { id: 1, expectedDecisionIds: FRESH.currentDecisionIds },
+        { id: 5, expectedDecisionIds: OUTDATED.currentDecisionIds },
+      ],
+      expect.any(Object),
+    )
     expect(notifySuccess).toHaveBeenCalledExactlyOnceWith(
-      'Accepted 1, skipped 2 (1 changed meanwhile, 1 inconclusive)',
-      `${OUTDATED.vulnId} changed meanwhile, ${INCONCLUSIVE.vulnId} inconclusive`,
+      'Accepted 1, skipped 1 (changed meanwhile)',
+      `${OUTDATED.vulnId} changed meanwhile`,
     )
     expect(document.querySelector('[role="dialog"]')).toBeNull()
     expect(checkedKeys()).toEqual([KEV.key, OUTDATED.key, INCONCLUSIVE.key])
@@ -201,9 +244,11 @@ describe('InboxView bulk actions', () => {
   it('accepts a selection of only outdated proposals', async () => {
     await mountInbox()
     await check(OUTDATED)
-    vi.mocked(bulkAcceptProposals).mockResolvedValue([
-      { id: 5, vulnId: OUTDATED.vulnId, outcome: 'accepted' },
-    ])
+    vi.mocked(bulkAcceptProposals).mockResolvedValue({
+      results: [{ id: 5, vulnId: OUTDATED.vulnId, outcome: 'accepted' }],
+      error: null,
+      stopped: false,
+    })
 
     buttonOf('Accept 1', '[role="toolbar"]').click()
     await flushPromises()
@@ -221,9 +266,11 @@ describe('InboxView bulk actions', () => {
   it('sends the decisions shown when the dialog opened, not those of a later refetch', async () => {
     await mountInbox()
     await check(FRESH)
-    vi.mocked(bulkAcceptProposals).mockResolvedValue([
-      { id: 1, vulnId: FRESH.vulnId, outcome: 'conflict' },
-    ])
+    vi.mocked(bulkAcceptProposals).mockResolvedValue({
+      results: [{ id: 1, vulnId: FRESH.vulnId, outcome: 'conflict' }],
+      error: null,
+      stopped: false,
+    })
 
     await press('a')
     expect(document.querySelector('[role="dialog"] .callout')).toBeNull()
@@ -241,18 +288,23 @@ describe('InboxView bulk actions', () => {
     buttonOf('Accept 1', '[role="dialog"]').click()
     await flushPromises()
 
-    expect(bulkAcceptProposals).toHaveBeenCalledExactlyOnceWith([
-      { id: 1, expectedDecisionIds: FRESH.currentDecisionIds },
-    ])
+    expect(bulkAcceptProposals).toHaveBeenCalledExactlyOnceWith(
+      [{ id: 1, expectedDecisionIds: FRESH.currentDecisionIds }],
+      expect.any(Object),
+    )
   })
 
   it('rejects the checked proposals with one reason from the summary button', async () => {
     await mountInbox()
     await check(FRESH, OUTDATED)
-    vi.mocked(bulkRejectProposals).mockResolvedValue([
-      { id: 1, vulnId: FRESH.vulnId, outcome: 'rejected' },
-      { id: 5, vulnId: OUTDATED.vulnId, outcome: 'rejected' },
-    ])
+    vi.mocked(bulkRejectProposals).mockResolvedValue({
+      results: [
+        { id: 1, vulnId: FRESH.vulnId, outcome: 'rejected' },
+        { id: 5, vulnId: OUTDATED.vulnId, outcome: 'rejected' },
+      ],
+      error: null,
+      stopped: false,
+    })
 
     buttonOf('Reject 2', '.list-summary').click()
     await flushPromises()
@@ -271,9 +323,109 @@ describe('InboxView bulk actions', () => {
     expect(bulkRejectProposals).toHaveBeenCalledExactlyOnceWith(
       [1, 5],
       'Parser reachable through the upload endpoint',
+      expect.any(Object),
     )
     expect(notifySuccess).toHaveBeenCalledExactlyOnceWith('Rejected 2', undefined)
     expect(checkedKeys()).toEqual([])
+  })
+
+  it('shows the progress in the dialog and stops after the current request', async () => {
+    await mountInbox()
+    await check(FRESH, OUTDATED)
+    const run = holdRun(bulkAcceptProposals)
+
+    await press('a')
+    buttonOf('Accept 2', '[role="dialog"]').click()
+    await flushPromises()
+    run.options.onProgress?.(1, 2)
+    await flushPromises()
+
+    const dialog = document.querySelector('[role="dialog"]')!
+    const stop = buttonOf('Stop', '[role="dialog"]')
+
+    expect(dialog.textContent).toContain('Accepting 2 proposals')
+    expect(dialog.querySelector('[role="progressbar"]')?.getAttribute('aria-valuetext')).toBe(
+      '1 of 2',
+    )
+    expect(statusText()).toBe('Accepting 1 of 2 proposals…')
+    expect(document.activeElement).toBe(stop)
+
+    await press('Escape')
+    expect(document.querySelector('[role="dialog"]')).not.toBeNull()
+
+    stop.click()
+    await flushPromises()
+
+    expect(run.options.shouldStop?.()).toBe(true)
+    expect(statusText()).toBe('Stopping after the current request…')
+
+    answerInbox(ITEMS.filter((item) => item !== FRESH))
+    run.finish({
+      results: [{ id: 1, vulnId: FRESH.vulnId, outcome: 'accepted' }],
+      error: null,
+      stopped: true,
+    })
+    await flushPromises()
+
+    expect(notifySuccess).toHaveBeenCalledExactlyOnceWith(
+      'Accepted 1, stopped with 1 left',
+      undefined,
+    )
+    expect(document.querySelector('[role="dialog"]')).toBeNull()
+    expect(checkedKeys()).toEqual([OUTDATED.key])
+  })
+
+  it('reports the accepted proposals and the failure when a later request fails', async () => {
+    await mountInbox()
+    await check(FRESH, OUTDATED)
+    const failure = new Error('offline')
+
+    vi.mocked(bulkAcceptProposals).mockResolvedValue({
+      results: [{ id: 1, vulnId: FRESH.vulnId, outcome: 'accepted' }],
+      error: failure,
+      stopped: false,
+    })
+
+    await press('a')
+    answerInbox(ITEMS.filter((item) => item !== FRESH))
+    buttonOf('Accept 2', '[role="dialog"]').click()
+    await flushPromises()
+
+    expect(notifySuccess).toHaveBeenCalledExactlyOnceWith('Accepted 1', undefined)
+    expect(notifyError).toHaveBeenCalledExactlyOnceWith('1 proposal not accepted', failure)
+    expect(document.querySelector('[role="dialog"]')).toBeNull()
+    expect(checkedKeys()).toEqual([OUTDATED.key])
+  })
+
+  it('keeps the reject dialog with its reason when the first request fails', async () => {
+    await mountInbox()
+    await check(FRESH, OUTDATED)
+    const run = holdRun(bulkRejectProposals)
+
+    buttonOf('Reject 2', '.list-summary').click()
+    await flushPromises()
+
+    const reason = document.querySelector<HTMLTextAreaElement>('[role="dialog"] textarea')!
+
+    reason.value = 'Parser reachable through the upload endpoint'
+    reason.dispatchEvent(new Event('input'))
+    buttonOf('Reject 2', '[role="dialog"]').click()
+    await flushPromises()
+
+    expect(statusText()).toBe('Rejecting 0 of 2 proposals…')
+    expect(document.activeElement).toBe(buttonOf('Stop', '[role="dialog"]'))
+
+    run.finish({ results: [], error: new Error('offline'), stopped: false })
+    await flushPromises()
+
+    expect(notifyError).toHaveBeenCalledExactlyOnceWith(
+      '2 proposals not rejected',
+      expect.any(Error),
+    )
+    expect(document.querySelector('[role="dialog"] [role="status"]')).toBeNull()
+    expect(document.activeElement).toBe(reason)
+    expect(reason.value).toBe('Parser reachable through the upload endpoint')
+    expect(checkedKeys()).toEqual([FRESH.key, OUTDATED.key])
   })
 
   it('marks the checked expiring and KEV items as seen in one toast', async () => {
@@ -343,9 +495,11 @@ describe('InboxView bulk actions', () => {
   it('reports a batch without writes as a notice', async () => {
     await mountInbox()
     await check(FRESH)
-    vi.mocked(bulkAcceptProposals).mockResolvedValue([
-      { id: 1, vulnId: FRESH.vulnId, outcome: 'conflict' },
-    ])
+    vi.mocked(bulkAcceptProposals).mockResolvedValue({
+      results: [{ id: 1, vulnId: FRESH.vulnId, outcome: 'conflict' }],
+      error: null,
+      stopped: false,
+    })
 
     await press('a')
     buttonOf('Accept 1', '[role="dialog"]').click()

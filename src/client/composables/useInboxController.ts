@@ -88,7 +88,12 @@ export const useInboxController = (focusSearch: () => void): InboxController => 
     await cursor.refocus()
   }
 
-  const bulk = useInboxBulk(selection, byKey, refetch, dialogs)
+  const bulk = useInboxBulk(
+    selection,
+    byKey,
+    { refresh: () => store.refresh(), refocus: () => cursor.refocus() },
+    dialogs,
+  )
 
   const run = useInboxKeyActions({
     current: () => (currentKey.value === null ? undefined : byKey.value.get(currentKey.value)),

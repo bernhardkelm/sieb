@@ -24,7 +24,16 @@ const filterBar = ref<InstanceType<typeof InboxFilterBar> | null>(null)
 const inbox = useInboxController(() => filterBar.value?.focusSearch())
 const { filters, items, currentKey, checkedKeys, seenTargets, bulk } = inbox
 const shownCounts = computed(() => countInboxItems(items.value))
-const { targets, counts, acceptProposals, acceptOpen, rejectOpen, busy, rejectError } = bulk
+const {
+  targets,
+  counts,
+  acceptProposals,
+  acceptOpen,
+  rejectOpen,
+  progress,
+  stopping,
+  rejectError,
+} = bulk
 
 useClearSelectionOnBackgroundClick(useTemplateRef<HTMLElement>('root'), inbox.clearChecked)
 </script>
@@ -75,15 +84,19 @@ useClearSelectionOnBackgroundClick(useTemplateRef<HTMLElement>('root'), inbox.cl
     <BulkAcceptDialog
       v-model:open="acceptOpen"
       :proposals="acceptProposals"
-      :busy="busy"
+      :progress="progress"
+      :stopping="stopping"
       @confirm="bulk.accept()"
+      @stop="bulk.stop()"
     />
     <BulkRejectDialog
       v-model:open="rejectOpen"
       :count="targets.proposals.length"
-      :busy="busy"
+      :progress="progress"
+      :stopping="stopping"
       :error="rejectError"
       @confirm="bulk.reject"
+      @stop="bulk.stop()"
     />
     <RouterView v-slot="{ Component }">
       <component :is="Component" @resolved="inbox.onResolved" @close="inbox.closeProposal" />
