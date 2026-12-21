@@ -17,8 +17,9 @@ export interface ToastPause {
 /**
  * Follows the pause and resume events of the toasts, pauses them while the tab is hidden, also
  * before the first one arrives, and keeps Reka's own pause flag in step. Reka clears the flag on a
- * keyboard close while the other timers stay stopped, and leaves it set when the last toast closes
- * under the pointer, which would stop the next toast for good.
+ * keyboard close while the other timers stay stopped, and when the last toast leaves, also in a
+ * hidden tab, which would start the next one's timer there. It leaves the flag set when the last
+ * toast closes under the pointer, which would stop the next toast for good.
  * @returns {ToastPause} - Pause state and the handlers of the toast events
  */
 export const useToastPause = (): ToastPause => {
@@ -74,7 +75,7 @@ export const useToastPause = (): ToastPause => {
         return
       }
 
-      if (paused.value && hasOpen()) {
+      if (paused.value && (hasOpen() || document.hidden)) {
         isClosePausedRef.value = true
       } else if (document.hidden || pointerOver.value) {
         setPaused(true)
