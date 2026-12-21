@@ -26,7 +26,7 @@ export const hasDotSegment = (target: string): boolean => {
 
 /**
  * Creates the first middleware of the app: answers 400 for a request whose raw target has a dot
- * segment. The Node adapter resolves them while building the URL, so /mcp/%2e%2e/api/me would
+ * segment. The Node adapter resolves literal ones while building the URL, so /mcp/../api/me would
  * otherwise reach /api/me under a path an Ingress routed as /mcp. Reads the raw target of the
  * Node request; requests without one (app.request in tests) arrive normalised already.
  * @returns {MiddlewareHandler<AppEnv>} - Middleware
