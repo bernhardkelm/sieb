@@ -21,7 +21,14 @@ withDefaults(
     </TooltipTrigger>
     <TooltipPortal>
       <!-- as-child renders the surface from this template, Reka moves class attrs off its scoped root -->
-      <TooltipContent as-child :side="side" :side-offset="6" :collision-padding="8">
+      <!-- aria-label fills the description the trigger points at, Reka reads no text from an as-child surface -->
+      <TooltipContent
+        as-child
+        :side="side"
+        :side-offset="6"
+        :collision-padding="8"
+        :aria-label="[text, ...keys].join(' ')"
+      >
         <div class="hint-tooltip">
           {{ text }}
           <KeyHint v-if="keys.length > 0" :keys="keys" />
