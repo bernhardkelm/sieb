@@ -36,7 +36,7 @@
     "screenshots:generate": "node scripts/generateScreenshots.ts"
   },
   "dependencies": {
-    "@hono/node-server": "^2.1.13",
+    "@hono/node-server": "^2.2.0",
     "@modelcontextprotocol/server": "~2.6.0",
     "@tanstack/vue-virtual": "^3.14.4",
     "hono": "^5.0.5",
@@ -45,7 +45,7 @@
     "pinia": "^4.1.1",
     "reka-ui": "^2.12.0",
     "vue": "^3.5.48",
-    "vue-router": "^5.7.6",
+    "vue-router": "^5.7.7",
     "zod": "^4.6.7"
   },
   "devDependencies": {
@@ -67,7 +67,7 @@
     "oxfmt": "^0.84.0",
     "oxlint": "~1.99.0",
     "typescript": "~6.0.3",
-    "vite": "^8.4.5",
+    "vite": "^8.4.6",
     "vite-plugin-vue-devtools": "^8.2.1",
     "vitest": "^5.1.2",
     "vue-eslint-parser": "^10.5.1",
