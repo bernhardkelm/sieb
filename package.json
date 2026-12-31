@@ -39,11 +39,11 @@
     "@hono/node-server": "^2.2.0",
     "@modelcontextprotocol/server": "~2.6.0",
     "@tanstack/vue-virtual": "^3.14.4",
-    "hono": "^5.0.5",
+    "hono": "^5.0.6",
     "jose": "^6.3.1",
     "openid-client": "^6.9.1",
     "pinia": "^4.1.1",
-    "reka-ui": "^2.13.0",
+    "reka-ui": "^2.13.1",
     "vue": "^3.5.48",
     "vue-router": "^5.7.7",
     "zod": "^4.6.7"
@@ -71,7 +71,7 @@
     "vite-plugin-vue-devtools": "^8.2.1",
     "vitest": "^5.1.2",
     "vue-eslint-parser": "^10.5.1",
-    "vue-tsc": "^3.4.4"
+    "vue-tsc": "^3.4.5"
   },
   "engines": {
     "node": ">=26.0.0"
